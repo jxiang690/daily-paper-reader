@@ -25,3 +25,67 @@ subscriptions:
     stage: A
     diff_threshold_pct: 15
   keyword_recall_mode: or
+  intent_profiles:
+    - tag: GeoRefinery
+      description: 面向地学论文、代码、数据与计算示例的可执行技能包构建与适用条件抽取工作流，关注科学假设、实现限制与示例默认值的区分及执行前检查。
+      enabled: true
+      paper_sources:
+        - arxiv
+      keywords:
+        - keyword: executable skill package
+          keyword_cn: 可执行技能包
+          query: converting research methods into executable skill packages with unified invocation interfaces
+        - keyword: computational reproducibility validation
+          keyword_cn: 计算可复现性验证
+          query: validating executable methods through reproduction and independent numerical comparison
+        - keyword: provenance linking
+          keyword_cn: 溯源关联
+          query: linking method steps inputs outputs and conditions to paper and code provenance
+        - keyword: research workflow packaging
+          keyword_cn: 研究工作流封装
+          query: packaging paper methods code data and examples into reusable computational workflows
+      intent_queries:
+        - query: >-
+            How can geoscience papers with associated code data and examples be transformed into executable skill
+            packages with unified invocation?
+          query_cn: 如何将地学论文及其配套代码、数据和示例转化为具有统一调用入口的可执行技能包？
+          enabled: true
+          source: manual
+          note: ''
+        - query: >-
+            How can applicability conditions be jointly extracted from papers source code and computational examples
+            while separating scientific assumptions implementation constraints and example defaults?
+          query_cn: 如何从论文、源码和计算示例中联合抽取适用条件，并区分科学假设、实现限制与示例默认值？
+          enabled: true
+          source: manual
+          note: ''
+        - query: >-
+            How can decidable method conditions be converted into pre execution checks for scientific workflow
+            execution?
+          query_cn: 如何将可判定的方法条件转化为科学工作流执行前的检查？
+          enabled: true
+          source: manual
+          note: ''
+        - query: >-
+            How can executable research skills be validated using original example reproduction paper exercises and
+            independent numerical comparisons?
+          query_cn: 如何通过原始示例复现、论文习题和独立数值对照来检验可执行科研技能？
+          enabled: true
+          source: manual
+          note: ''
+      updated_at: '2026-12-02T06:05:06.697Z'
+source_backends:
+  arxiv:
+    papers_table: arxiv_papers
+    use_vector_rpc: true
+    vector_rpc: match_arxiv_papers
+    vector_rpc_exact: match_arxiv_papers_exact
+    use_bm25_rpc: true
+    bm25_rpc: match_arxiv_papers_bm25
+    sync_table: arxiv_sync_status
+    sync_success_value: success
+    schema: public
+    kind: supabase
+    enabled: true
+    url: https://lyucdwgefyfbmaiopjbk.supabase.co
+    anon_key: sb_publishable_lX-oi64Uxyd7SIVv3_w2Uw_MTOojeKq
