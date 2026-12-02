@@ -1,0 +1,1625 @@
+Title: Provenance-Isolated Epistemic Quorums: Execution-Bound Evidence Certification and Plausible-World Safety Gating in Agentic Control Planes
+
+URL Source: https://arxiv.org/pdf/2611.32032v1
+
+Published Time: Wed, 25 Nov 2026 02:16:36 GMT
+
+Number of Pages: 22
+
+Markdown Content:
+# Provenance-Isolated Epistemic Quorums: Execution-Bound Evidence Certification and Plausible-World Safety Gating in Agentic Control Planes 
+
+## Jun He Deying Yu 
+
+## OpenKedge LLC 
+
+{junhe, deying}@openkedge.io 
+
+## Abstract 
+
+Agreement among large language models is not physical evidence for mutating production infrastructure. Because generative mod-els share pretraining priors and conform to peer rationales during deliberation, voting ensembles correlate errors instead of provid-ing independent fault tolerance; yet attaching rigid deterministic checks to unconstrained agent outputs paralyzes incident reme-diation. We present Provenance-Isolated Epistemic Quorums (PIEQ), an execution-bound certification layer that keeps every language model strictly outside the trusted computing base. PIEQ unifies assumption-based truth maintenance, physical provenance isolation, control-theoretic plausible-world safety shielding, and linearizable concurrency governance around three distinct obliga-tions: certifying diagnostic preconditions from disjoint physical failure domains, gating candidate mutations across all unrefuted fault worlds while falling back to read-only diagnostic probes under ambiguity, and binding admission certificates to target exe-cution through snapshot barriers, revision checks, authorization freshness, trusted temporal-precondition policies, and capability-tiered enforcement. Across formal guarantees, automated etcd and multi-process OS-level fault suites, frozen software benchmarks, scalability stress tests, and live language-model runs, PIEQ achieves zero within-assumption unsafe admissions and zero false-precondition commits, converting occasional agent proof omissions into re-coverable false blocks rather than unsafe actions. We charac-terize when language models add genuine value beyond deter-ministic TCB rules—specifically multi-hop proof search in large rule spaces (where bounded deterministic completion saturates while targeted verification stays sub-millisecond) and unstruc-tured incident triage grounded in authenticated telemetry—and map exact fail-closed truncation boundaries up to M =64 obser-vations, |S cand |=256 , and Mode C bounds. On a physical Post-greSQL/Patroni cluster, PIEQ gates supervised failovers along-side Patroni and etcd ’s native split-brain protection and enforces a full Tier E2 contract inside a single serializable PostgreSQL transaction for bounded capacity reservations. All benchmarks are author-labeled, our controlled-sampling direct-API confir-mation run pairs a fixed local Qwen3-8B checkpoint with AWS Bedrock inference-profile aliases rather than date-stamped im-mutable cloud snapshots, and Tier E2 physical failover promotion as well as multi-host hardware fault isolation remain open work. 
+
+## 1 Introduction 
+
+Autonomous cloud control planes increasingly invoke ensem-bles of large language models to diagnose incidents, shift traffic, drain nodes, and coordinate database failovers [1]. A widespread safeguard is multi-agent debate [2, 3, 4], in which models ex-change natural-language rationales and vote before issuing a mutative API call. Treating agreeing agents as a fault-tolerant quorum, however, confuses opinion consensus with physical evi-dence independence. Shared pretraining priors and inter-agent sycophancy correlate model errors well beyond classical fault-tolerance assumptions [5, 6, 7, 8]. Attempting to fix this by placing a strict deterministic verifier directly in front of free-form agent proposals creates the opposite failure mode by paralyzing remediation. In an initial 40-case five-model pilot, strict verifica-tion blocked every unsafe action (0/40) but also blocked every actionable incident (0/19 mitigations), discarding 140 of 284 submitted proofs and executing zero diagnostic probes. Making autonomous infrastructure mutation both safe and actionable requires solving a deeper systems and control prob-lem that agent agreement cannot address. Consider a three-node replicated database whose primary stops answering in-band SQL probes. Two incompatible fault scenarios match that symptom: the primary may have crashed, in which case promoting a replica restores availability while preserving single-primary exclusivity, or an asymmetric network partition may have isolated a healthy primary, in which case promotion induces split-brain. Physical telemetry originates from separate failure domains, such as in-band SQL probes, an out-of-band management bridge, and a consensus lease store, regardless of how many language models inspect those signals. Addressing only part of this pipeline leaves critical failure paths open. Certifying that the primary is unreach-able without ruling out a network partition still admits split-brain. Conversely, blocking unsafe promotions without certifying diag-nostic preconditions lets a hallucinating agent or a single faulty sensor trigger unwarranted invariant-preserving disruptions such as load shedding or standby drains. Even when both diagnostic checks succeed at observation time, physical safety still breaks if concurrent coordinators race, authorization is revoked before commit, a transient condition clears before effect, or multi-round probes mix observations from inconsistent system snapshots. We address these coupled failures through Provenance-Isolated Epistemic Quorums (PIEQ), an execution-bound cer-tification layer implemented in a deterministic verification proxy (kf-proxy ) that keeps every language model strictly outside the trusted computing base. Rather than claiming individual nov-elty for its underlying formalisms, PIEQ composes established techniques from four disciplines across the boundary between agentic diagnosis and physical actuation. From symbolic artifi-cial intelligence and formal verification, we adopt assumption-based truth maintenance [9], model-based diagnosis [10, 11], data provenance [12], and proof-carrying authorization [13, 14]: instead of debating in prose, untrusted agents submit typed Horn-clause derivations and conflict certificates rooted in cryptograph-ically signed telemetry, which a deterministic verifier checks while tracking minimal supporting assumptions and contradic-tions. From distributed fault tolerance and combinatorics, we combine Byzantine failure-domain isolation [5] with disjoint complete-proof packing, defining fault-tolerant certification by the number of independent physical telemetry domains rather 1arXiv:2611.32032v1 [cs.DC] 24 Nov 2026 than the number of agreeing agents. From control theory, we apply discrete-event supervisory control [16], partially observ-able runtime safety shielding [15], viability theory [20], and dual control [31]: the proxy retains every modeled fault world not re-futed by enough independent failure domains, admits a mutation only when it preserves modeled invariants across every surviv-ing world, and shifts to read-only diagnostic probing whenever ambiguity remains. Finally, from concurrency control and dis-tributed systems, we integrate linearizability, strict serializability, stuttering refinement, leases, fencing tokens, and escrow-style exposure accounting [17, 18, 19, 25, 35] so that admission cer-tificates remain valid, ordered, authorized, and uncontested all the way to the physical commit boundary. This paper makes four main contributions while keeping every language model outside the trusted computing base. First, we introduce provenance-isolated epistemic certification, combining bounded truth maintenance with exact complete-proof packing over recursive physical failure-domain footprints so that fault-tolerant precondition certification depends strictly on indepen-dent telemetry domains rather than agent count or conversation context. Second, we formulate fault-tolerant plausible-world safety gating, retaining every modeled fault world not refuted by enough disjoint telemetry domains under bounded compute, ad-mitting mutations only when they preserve state invariants across all surviving worlds, and otherwise dispatching read-only diag-nostic probes or escalating deterministically. Third, we design an execution-bound target governance layer and eight-stratum condi-tional risk accounting framework spanning contiguous snapshot barriers, universal admission-revision compare-and-swap, physi-cal stuttering-refinement contracts, mandatory trusted temporal-precondition policies, and capability-tiered target enforcement. Fourth, we make these gates practical for live language models without expanding the trust boundary through three supporting engineering mechanisms (typed proof submission with bounded schema-feedback retry, seven-boundary snapshot-audited active probing, and opt-in bounded deterministic completion) and eval-uate the complete architecture across formal counterexamples, automated etcd fault suites, frozen software benchmarks, live model runs, physical PostgreSQL/Patroni failover supervision, and real-PostgreSQL transactional enforcement, while clearly delineating its formal trust boundaries and empirical scope. The paper proceeds by formalizing the infrastructure plant, composable safety notions, and conformity collapse in agent debate, then developing provenance-isolated certification and plausible-world shielding, extending those guarantees to concur-rent physical execution and risk accounting, and concluding with our multi-tier evaluation, related work, and residual limitations. 
+
+## 2 System Model and Conformity Collapse in Agent Debate 
+
+Designing a safety layer for autonomous infrastructure requires two foundations before any certification algorithm can be written. First, we must define the physical system being controlled, the precise safety properties that hold under concurrent actuation, the physical source of observational independence, and the boundary separating trusted verification from untrusted reasoning. Second, we must examine why multi-agent deliberation fails to supply independent evidence, motivating our architectural decision to move every language model outside the trusted computing base. 
+
+2.1 Plant, Safety Notions, Failure Domains, and Trust Boundary 
+
+An autonomous control plane supervises a partially observable infrastructure plant, such as a replicated database cluster, a rout-ing domain, or a storage pool, whose exact physical configuration cannot be inspected instantaneously in full. To reason determin-istically about risk, operators model the plant through a finite abstraction that partitions physical configurations into discrete fault regimes (such as a healthy primary, a crashed primary, or a live primary isolated by an asymmetric network partition) and specifies which regimes satisfy operational safety invari-ants such as single-primary exclusivity. Formally, let Σphys 
+
+denote the physical state space, Scand ⊆ S a finite abstract modeled universe, and α : Σ phys → S an abstraction map yield-ing the modeled state Sτ = α(στ ) at epoch τ . Let K ⊆ S 
+
+denote the abstract safe state invariant corresponding to phys-ical invariant Kphys ⊆ Σphys via the soundness implication 
+
+α(σ) ∈ K =⇒ σ ∈ K phys . Available control actions partition cleanly into non-mutating diagnostic probes and state-changing mutations, A = Aprobe ⊔ A mut . For any modeled state s ∈ S 
+
+and mutation a ∈ A mut , Post( s, a ) ⊆ S denotes the set of mod-eled post-states and AK
+
+> safe
+
+(s) ⊆ A mut denotes the mutations that preserve K from s.Control theory distinguishes carefully between maintaining a state invariant at every step and maintaining long-horizon con-trollability, and this distinction directly shapes how concurrent safety composes. State invariant preservation requires that every intermediate and terminal state along an execution remains inside 
+
+K, whereas one-step safety ensures that from s ∈ K , applying 
+
+a yields Post( s, a ) ⊆ K . Controlled viability, by contrast, re-quires that a state belong to the viability kernel Viab( K) ⊆ K ,meaning there exists an infinite admissible control sequence staying inside K [20]. Crucially, controlled viability does not compose by intersection under coupled invariants: in general, 
+
+Viab( K1 ∩ K 2) ⊊ Viab( K1) ∩ Viab( K2) strictly. Consider a state s0 ∈ K 1 ∩ K 2 that admits an action a1 looping forever inside K1 \ K 2 and an action a2 looping forever inside K2 \ K 1,with no action keeping the plant inside K1 ∩ K 2. Here s0 lies in both individual viability kernels, yet Viab( K1 ∩ K 2) = ∅.PIEQ’s compositional execution guarantees therefore target state invariant preservation, which composes soundly across closed domains by intersection ( K = T 
+
+> D
+
+KD); achieving controlled viability requires supplying a single pre-verified global viability kernel K⋆ ≜ Viab( K) as the target invariant. Observational independence comes from physical infrastruc-ture topology rather than from the number of reasoning agents inspecting a dashboard. In our database scenario, in-band SQL health checks, an out-of-band management bridge, and a consen-sus lease store traverse distinct physical pathways and therefore constitute separate telemetry failure domains. Formally, teleme-try arrives over M channels O = {O1, . . . , O M }, each mapped by a signed topology manifest (digest hman ) to one of D teleme-try failure domains F = {F1, . . . , F D } (disambiguated from closed exposure domain sets D = Dom ⋆(a) introduced when we analyze concurrency). At epoch τ , channel Om emits a signed primitive assumption 
+
+em = ⟨id m, res m, τ, d m, v m, h man , σ m⟩, (1) where res m scopes the target resource, dm ∈ { 1, . . . , D } iden-tifies failure domain Fdm , vm = vobs (em) records the observed 2Table 1: Core notation (disambiguating D = |F| telemetry fail-ure domains from closed exposure domain sets D = Dom ⋆(a)).                                                       
+
+> Symbol Meaning
+> στ, α, S τ,KPhysical state, abstraction map, modeled state
+> Sτ=α(στ), invariant
+> F={F1, . . . , F D}Telemetry failure domains ( Dtotal;
+> dm∈ { 1, . . . , D })
+> Eprim ,L(c),NτSigned assumptions ( M≤64 ), ATMS label, verified nogoods
+> Π, E leaf (Π) ,Φphys (Π) Verified derivation DAG, primitive leaves, physical evidence footprint
+> W(a), ν pack Active proof DAGs for ca, disjoint complete-proof packing number
+> ka, f =ka−1Quorum threshold for aand tolerated faulty failure domains
+> B(f)
+> τ,v ,bB(f)
+> τ,v Exact and bounded-compute f-fault-tolerant plausible world sets
+> D= Dom ⋆(a),KDClosed exposure domain set ( d∈ D ), scoped state invariant
+> θ, Refines DPhysical execution trace and stuttering-refinement contract
+> IC,IH,IU,radm Committed, in-flight, UNKNOWN sets; per-domain admission revs
+> τadm , τ auth , t auth Evidence epoch, authorization epoch, validity deadline
+> E1, . . . , E 8Ordered residual failure events in conditional risk accounting
+
+target snapshot version, and σm is a collector signature covering all fields. A collector signature σm authenticates origin, payload in-tegrity, and metadata binding, but never guarantees physical truth: a misconfigured sensor or partitioned probe still validly signs a misleading observation. PIEQ places all N language-model proposers {A1, . . . , A N } strictly outside the trusted computing base (TCB). The TCB comprises exactly four deterministic ele-ments: the authenticated telemetry collectors and signed topology manifest hman ; the deterministic rule and conflict verifier Vrule 
+
+checking derivations against the authored Horn model Msys and conflict invariants Psys ; the verification proxy kf-proxy housing the bounded truth-maintenance engine, complete-proof packer, plausible-world safety shield, and linearizable exposure ledger 
+
+Lexp ; and the durable target fencing and authorization adapters at the physical effect boundary (capability Tiers E1–E2). Table 1 summarizes the core notation used throughout the paper. 
+
+2.2 Why Multi-Agent Deliberation Collapses Diversity 
+
+Before replacing agent voting with physical provenance cer-tification, we summarize why peer deliberation cannot manu-facture observational independence (formal definitions, spec-tral proof, and counterexample appear in Appendix B). Model 
+
+N ≥ 2 proposers evaluating a binary hypothesis through un-bounded latent score residuals ε(t) 
+
+> i
+
+= z(t) 
+
+> i
+
+− z⋆(Sτ ) ∈ R with separate probability readout y(t) 
+
+> i
+
+= ψ(z(t) 
+
+> i
+
+) ∈ [0 , 1] , initial equicorrelation ¯ρ0 ∈ [0 , 1) , and shared-context conformity up-date ε(t+1)  
+
+> i
+
+= (1 − γ)ε(t) 
+
+> i
+
++ γ ¯ε(t) + η(t) 
+
+> i
+
+(γ ∈ (0 , 1] ) driven by correlated innovations η(t) [3, 8]. Because this linear oper-ator damps the disagreement subspace 1⊥ by (1 − γ) at each round while leaving the consensus subspace span( 1) undamped, Theorem B.1 (Appendix B) shows that the effective sample size 
+
+Neff (Σ (t)) = N/ [1 + ( N − 1)¯ ρt] collapses to 1 geometrically as (1 − γ)2t without innovations and as 1 + Θ( t−1) under per-sistent innovations. Three analytical subtleties accompany this collapse: the spectral participation ratio rPR strictly overstates variance reduction relative to Neff (Definition B.1); Popoviciu’s bound ( Var( y(t) 
+
+> i
+
+) ≤ 1/4) forbids unbounded persistent additive drift directly on [0 , 1] probabilities, necessitating the latent-score formulation; and symmetric averaging alone collapses a 5-of-5
+
+gate to a Round-0 majority rather than single-agent error (Re-mark B.1), while empirical debate degrades further under shared priors ( ¯ρ0 ≫ 0) and asymmetric sycophancy [7, 8, 21]. Con-sequently, PIEQ never counts agreeing agents toward a safety quorum. 
+
+2.3 When to Keep Language Models in the Loop: Synthesis vs. Verification Asymmetry 
+
+Because PIEQ requires operators to author a trusted symbolic safety model (Scand , Msys , P sys , A K
+
+> safe
+
+, dPost , h man , TPol ) in-side the TCB, an immediate architectural question arises: once that symbolic model exists, when does keeping an untrusted lan-guage model in the control loop provide genuine value over a purely deterministic controller? Answering this candidly sepa-rates three operational regimes. First, in small, single-hop, fully structured domains (such as clean three-signal Patroni leader death or the small single-step confirmation incidents CN10 /CN12 in Section 6.6), a deterministic supervisor or bounded single-step TCB forward-chainer is strictly faster, cheaper, and more reliable than live LLM inference. In this regime, PIEQ is not a reason to introduce an LLM; rather, it provides a sound safety boundary when an LLM agent is already deployed for broader orchestration. Second, in large or multi-hop rule spaces and multi-action remediation planning , PIEQ exploits the classical synthesis-vs.-verification asymmetry familiar from proof-carrying code and SAT/SMT witness checking [14, 13]. Checking a proposed Horn derivation DAG and computing its physical footprint takes sub-millisecond deterministic time in a tiny TCB, whereas exhaustive forward-chaining inside the TCB must impose tight derivation caps to remain predictable and auditable. As Section 6.7 demon-strates empirically, when background rules and derivation depth grow ( Rbg ≥ 80 , depth d ∈ { 2, 3, 4}), both single-hop and bounded multi-hop TCB forward-chaining exhaust their deriva-tion caps and fail closed ( 0/8 admitted), whereas an untrusted proposer performing goal-directed proof search submits only the relevant multi-hop DAGs, which the unchanged TCB verifies in 
+
+0.07 –0.28 ms with zero TCB expansion. Third, in unstructured incident triage feeding authenticated probing , real operational incidents begin with messy tickets, stack traces, log snippets, change diffs, and operator runbooks that deterministic Horn engines cannot parse directly. Here the LLM serves strictly as an untrusted triage, scope-selection, and hypothesis-proposal engine: it selects which resource scope to in-spect, which candidate remediation among safe alternatives best fits operational intent, and which diagnostic probes to request. PIEQ guarantees that no hallucination or prompt injection from unstructured text can ever forge physical evidence, because every admitted leaf must bind cryptographically to a collector-signed observation or read-only probe handle. Section 6.7 quantifies both the authored model footprint across all ten benchmark do-mains and this synthesis-vs.-completion trade-off. 33 Complete-Proof Certification and Provenance Packing 
+
+Removing language models from the trusted computing base creates an architectural challenge: the control plane still wants to leverage agents’ ability to synthesize multi-hop diagnoses across heterogeneous operational telemetry, yet it must never accept per-suasive prose or double-count evidence originating from the same physical failure domain. PIEQ solves this inside kf-proxy (Fig-ure 1) by combining proof-carrying communication, assumption-based truth maintenance, and recursive physical provenance pack-ing. As Figure 1 illustrates, signed telemetry from distinct failure domains feeds a deterministic rule and conflict verifier paired with a bounded truth-maintenance engine. Untrusted models pro-pose candidate derivation graphs and conflict certificates outside the TCB, and kf-proxy enforces two separate epistemic gates before execution: positive evidence packing (Q1) certifies that the mutation’s diagnostic precondition holds across independent physical domains, while plausible-world safety shielding coupled with closed-domain concurrency governance (Q2) verifies that the mutation preserves invariants across all unrefuted fault worlds and active schedules. Certified actions proceed to the target exe-cution boundary (Q3), whereas ambiguous or under-supported proposals trigger read-only diagnostic probing or escalation. 
+
+3.1 Derivation-DAG PCE+Nogood Channel and Bounded ATMS 
+
+An assumption-based truth maintenance system (ATMS) [9] tracks not merely which diagnostic conclusions have been de-rived, but exactly which minimal combinations of primitive ob-servations support each conclusion and which combinations are mutually contradictory. By replacing free-form agent dialogue with a Proof-Carrying Evidence and Nogood (PCE+Nogood) channel [23, 24], PIEQ allows models to synthesize multi-hop ex-planations over distributed telemetry [22, 7] while stripping away unverified rhetoric. Specifically, let Eprim = {e0, . . . , e M −1}
+
+(M ≤ 64 ) be the signed primitive assumptions bound to the active tuple (res , τ, h man ). Any assumption environment E ⊆Eprim maps to a 64-bit integer mask mask (E) = P 
+
+> em∈E
+
+2m,enabling constant-time subset checks. Each ATMS node nc =
+
+⟨c, L(c), J (c)⟩ stores the minimal consistent primitive environ-ments L(c) and verified derivation DAGs J (c) supporting propo-sition c.
+
+Definition 1 (Verified Derivation-DAG and Nogood Channel) .
+
+Deterministic verifier Vrule admits a message m if and only if m
+
+is either: (1) a verified derivation DAG Π rooted at proposition c,consisting of a finite acyclic graph whose leaves are nonempty signed assumptions em ∈ E prim matching (res , τ, h man ) and whose internal nodes v = ⟨id A(v), ctx( v), c v , ch( v), r v , σ v ⟩
+
+each apply a rule rv ∈ M sys with consequent cv whose an-tecedent set bijectively matches the propositions of ch( v), with recursive primitive leaf set Eleaf (em) ≜ {em} and Eleaf (v) ≜S 
+
+> u∈ch( v)
+
+Eleaf (u)̸ = ∅; or (2) a minimal nogood certificate 
+
+nogood( E⊥, inv id ) where nonempty signed E⊥ ⊆ E prim bijec-tively matches the conflict set of inv id ∈ Psys (Psys (E⊥) ⊢ ⊥ ). Truth maintenance preserves valid conclusions and purges contradictory derivations whenever the authored Horn rules and conflict invariants accurately describe the modeled plant. 
+
+Assumption 1 (Trusted Deductive Rule and Invariant Soundness) .
+
+At consistent snapshot state S, let Etrue (S) ⊆ E prim denote primitive assumptions whose predicates physically hold in S.Every r ∈ M sys is truth-preserving in S, and Psys is conflict-sound: for all E ⊆ E true (S), Psys (E)̸ ⊢ ⊥ .
+
+Theorem 1 (Minimal Subset Preservation and Conflict Elimi-nation) . Under Definition 1 and Assumption 1, let N (t) 
+
+> τ
+
+be the verified nogoods registered by round t. Then: (1) if a true as-sumption set E⋆ ⊆ E true (S) supports c via a verified DAG Π0
+
+with E0 = Eleaf (Π 0) ⊆ E⋆ (|E0| ≤ dmax ), and at registration either some E ⊆ E0 already belongs to L(c) or |L(c)| < L max ,then because strict supersets are pruned before checking Lmax ,
+
+L(t)(c) retains at least one minimal consistent subset E ⊆ E⋆
+
+for all t ≥ 1 even if later arrivals set budget _exceeded ; and (2) every environment E ⊇ E⊥ containing E⊥ ∈ N (t) 
+
+> τ
+
+is purged from L(t)(c) and every DAG Π with E⊥ ⊆ Eleaf (Π) is deacti-vated via mask (E) & mask (E⊥) = mask (E⊥).Proof. By Assumption 1, no verified nogood subsets E0 ⊆Etrue (S), so E0 (or an existing E ⊆ E0) resides in L(c). Any later consistent E′ displaces E ⊆ E⋆ only if E′ ⊊ E ⊆ E⋆;pruning strict supersets drops E before checking Lmax , leaving 
+
+|Lpruned (c)| < L max so E′ inserts. Non-subsuming arrivals at capacity set budget _exceeded without mutating L(c), and no future verified nogood can subset E′ ⊆ E true (S). Claim (2) follows from the bitmask subset identity. Two operational properties follow from this construction. First, Theorem 1 guarantees deductive soundness rather than statistical independence among surviving observations: conditioning in-dependent X, Y ∼ Bernoulli(0 .5) on a conflict filter enforcing 
+
+X = Y induces Corr( X, Y | X = Y ) = 1 (Berkson’s paradox). Second, because general ATMS label maintenance and hitting-set enumeration can grow exponentially [26], PIEQ imposes strict online resource bounds ( M ≤ 64 , |Eleaf (Π) | ≤ dmax = 6 ,
+
+|L(c)| ≤ Lmax = 64 , hitting-set cap BHS = 256 , and packing cap Bpack ). These caps enforce dual fail-closed truncation: ex-hausting the positive packing cap only lowers the certified lower bound ˆνpack ≤ νpack (denying admission), while exhausting belief-shield caps conservatively retains candidate fault worlds. Safety never depends on untrusted agents discovering every valid nogood. 
+
+3.2 Recursive Dependency Footprints and Complete-Proof Packing 
+
+Verifying individual Horn derivations establishes logical validity given their leaves, but it does not yet reveal how many physi-cally independent telemetry domains back a candidate mutation. For mutation a ∈ A mut with diagnostic precondition ca, let 
+
+W(a) ≜ {Π ∈ J (ca) : ∀E⊥ ∈ N τ , E ⊥̸ ⊆ Eleaf (Π) } be its active, conflict-free verified proof DAGs. Computing fault tol-erance over W(a) requires exact complete-proof packing rather than standard graph connectivity or shallow antecedent checks, because both simpler heuristics overcount shared dependencies. Consider three observations {e1, e 2, e 3} drawn from disjoint failure domains F1, F 2, F 3 that assemble into three conjunctive proofs: 
+
+Eleaf (Π 1) = {e1, e 2}, Eleaf (Π 2) = {e2, e 3},Eleaf (Π 3) = {e1, e 3}. (2) Unit-vertex max-flow routes three vertex-disjoint paths ( Fi →
+
+ei → Πi) and reports minCut = 3 , even though every pair 4SQL/eBPF Probes ( F1, O 1)OOB Storage Lease ( F2, O 2)Host / Witness ( F3, O 3)                          
+
+> 1. Failure-Domain Telemetry Verifier Vrule + Bounded ATMS
+> 64-bit L(c), Cap BHS =256
+> DAG PCE + Nogood Ledger
+> Π⊢c&Psys (E⊥)⊢ ⊥
+> 2. TCB Rule & Conflict Verifier Q1: Positive Evidence Packing
+> ˆνpack (W(a)) ≥ka⇒caholds
+> Q2: bB(f)
+> τ,v Shield & Lexp (D)
+> Refute-Pack, Mode S/C, radm CAS
+> 3. kf-proxy Certification Engine Q3: Target Adapter (E1+/E2)
+> Atomic τadm , τ auth ,Pred ,op _id
+> Partitioning Probe / Defer
+> a⋆
+> probe or DEFER_ESCALATE
+> 4. Execution Boundary
+> Admit Block
+
+Figure 1: Execution-bound epistemic certification in PIEQ ( kf-proxy ). Untrusted LLMs propose candidate Horn DAGs and nogoods outside the TCB; Vrule verifies derivations deterministically; kf-proxy separates Q1 (positive evidence certification ˆνpack (W(a)) ≥ ka
+
+for precondition ca) from Q2 (plausible-world safety shielding via refutation packing plus physically refined closed-domain concurrent governance on D = Dom ⋆(a) with radm (D) CAS); Q3 delegates durable fencing, Pred( a), and execution-time authorization freshness to target capability tiers (Table 2). of proofs shares a primitive leaf so no two complete proofs are physically disjoint ( νpack = 1 ). Similarly, inspecting only immediate antecedents fails on multi-hop derivations: two depth-2 proofs d1 ⊢ ca and d2 ⊢ ca derived from {e1, e 2} and {e1, e 3}
+
+look disjoint at depth 1 while sharing upstream leaf e1.Borrowing lineage propagation from data provenance [12], we define the physical evidence independence footprint Φphys (Π) 
+
+recursively across the derivation DAG: 
+
+Φphys (em) ≜ {Fdm , O m, e m}, Φphys (v) ≜ [
+
+> u∈ch( v)
+
+Φphys (u),
+
+(3) collecting every ancestor primitive leaf, collector channel, and physical failure domain, and nothing else. Proposer context identifiers Ctx(Π) , which tag the agent and conversation round that emitted each derivation node, are excluded deliberately. Folding {ctx( v)} into the footprint conflates four distinct no-tions of independence: physical telemetry failure-domain in-dependence, authenticated primitive observation independence, language-model reasoning independence, and proof-construction context-identifier distinctness. Only the first two enter our de-terministic fault-threshold guarantee. Context identifiers are a labeling artifact that a single model can mint freely and never cer-tify independent reasoning, while model reasoning independence is empirically relevant for synthesis recall but formally unmod-eled. PIEQ’s fault threshold is therefore anchored strictly in independent physical evidence domains and remains completely agnostic to agent count, model family, conversation context, or submission count. 
+
+Definition 2 (Disjoint Complete-Justification Packing Number) .
+
+For active verified proof DAGs W,
+
+νpack (W) ≜ max 
+
+n
+
+|J | : J ⊆ W ,
+
+∀Π̸ = Π ′ ∈ J , Φphys (Π) ∩ Φphys (Π ′) = ∅
+
+o
+
+, (4) excluding any Π with Φphys (Π) = ∅, because a derivation resting on no authenticated primitive observation certifies nothing and must not be vacuously disjoint from other proofs. An operator may optionally enforce a stricter proposer-context isolation policy requiring pairwise-distinct context tokens among packed proofs. Because augmenting the footprint with context tags yields a superset of Φphys , such a policy can only reduce 
+
+νpack and never weakens the physical fault bound; shared physi-cal telemetry always creates footprint overlap regardless of con-text labeling. Under Definition 2, one agent synthesizing proofs from three independent telemetry domains legitimately reaches 
+
+νpack = 3 , whereas five agents (or five context IDs) reasoning over a single physical domain can never exceed νpack = 1 . A single false observation from one domain is never counted twice through separate derivations. 
+
+Assumption 2 (Failure-Domain Partition Integrity) . The TCB topology manifest hman accurately binds every collector Om to its true physical or logical failure domain Fdm ∈ F , and every verified DAG Π has Eleaf (Π) ̸ = ∅.
+
+Theorem 2 (Complete-Proof Independence and Positive Evi-dence Certification) . Let Assumptions 1 and 2 hold at a con-sistent observation snapshot Svsnap (all leaves in W(a) ob-serve predicates of Svsnap ), and let Gprov be the unit-vertex-capacitated physical flow graph over Fsrc → O raw → E prim →W(a) excluding proposer contexts. Then three properties hold. First, (1) for deterministic ka-domain fault tolerance and snapshot precondition certification, νpack (W(a)) ≥ ka
+
+certifies ka complete verified DAGs Ja = {Π1, . . . , Πka } with pairwise-disjoint ancestor failure domains, collectors, and leaves regardless of proposer contexts; if ca is physically false in 
+
+Svsnap , then at least ka distinct failure domains in F emit-ted false assumptions, so contrapositively under at most f =
+
+ka − 1 faulty failure domains, νpack (W(a)) ≥ ka certifies 
+
+SnapshotPreconditionValid (a, v snap ), meaning precondition ca
+
+physically held at snapshot Svsnap (distinct from commit-time truth CommitPreconditionValid (a, t eff ), addressed in Section 5). Second, (2) for Menger upper bounds and single-leaf exactness, 
+
+νpack (W(a)) ≤ minCut Gprov (Fsrc , W(a)) , with polynomial-time equality on the single-leaf fragment where |Eleaf (Π) | = 1 
+
+for every Π ∈ W (a). Third, (3) for exactness and fail-closed truncation of footprint-bitmask branch-and-bound, deduplicat-ing equal footprints and discarding any Π′ with Φphys (Π) ⊊
+
+Φphys (Π ′) preserves νpack (W(a)) exactly, and bounded branch-and-bound over arbitrary-precision footprint bitmasks returns 
+
+νpack when Bpack is not exhausted and a sound lower bound 
+
+ˆνpack ≤ νpack (with trunc = true ) upon exhaustion. Proof. For (1), structural induction on any verified DAG Π shows that if its root proposition is false in Svsnap , Assumption 1 implies at least one child is false in Svsnap , descending to a false primitive leaf emi ∈ Eleaf (Π i) in domain Fdmi ∈ Φphys (Π i). Pairwise disjointness Φphys (Π i) ∩ Φphys (Π j ) = ∅ produces ka distinct faulty domains, contradicting at most f = ka − 1 faulty domains if ca were false. For (2), each disjoint packing of size k induces 
+
+k vertex-disjoint paths in Gprov by Menger’s theorem; conversely, 5when |Eleaf (Π) | = 1 , each terminal edge (em, Π) on k vertex-disjoint paths is witnessed by a proof Πem ∈ W (a) whose phys-ical footprint {Fdm , O m, e m} is pairwise disjoint across paths. For (3), if Φphys (Π) ⊆ Φphys (Π ′) with Π̸ = Π ′, both cannot coexist in any disjoint packing and replacing Π′ with Π pre-serves validity and cardinality; branch-and-bound records only valid disjoint subsets and prunes strictly dominated branches, so termination is exact and truncation returns ˆνpack ≤ νpack .Certifying Φphys (Π i) ∩ Φphys (Π j ) = ∅ proves structural failure-domain disjointness under hman . It proves neither statis-tical independence of physical faults (handled conditionally in Section 5.3) nor independence of the proposers’ reasoning, which PIEQ neither requires nor claims. More importantly, certifying that a diagnostic precondition holds at snapshot vsnap does not by itself guarantee that a candidate mutation preserves safety invariants when multiple fault worlds explain the same symptom, which is the control-theoretic problem addressed next. 
+
+## 4 Fault-Tolerant Plausible-World Safety Shield-ing 
+
+Even when positive proof packing satisfies νpack (W(a)) ≥ ka,confirming a symptom cannot disambiguate incompatible un-derlying fault worlds. In our replicated database example, in-dependent confirmations that SQL health checks time out still match both a crashed primary ( sdead ) and a live primary hidden behind an asymmetric network partition ( spart ). Furthermore, checking safe-action overlap across pairs of plausible worlds does not guarantee a globally safe mutation: if three plausible worlds have safe action sets 
+
+Asafe (s1)= {a, b }, A safe (s2)= {b, c }, A safe (s3)= {a, c }, (5) every pair shares a safe action, yet the global intersection 
+
+T3 
+
+> i=1
+
+Asafe (si) is empty. Conversely, allowing a single faulty sensor ( 1 < k a) to rule out spart would defeat the f -domain fault budget and expose the cluster to split-brain. To govern actuation under both partial observability and bounded telemetry faults, PIEQ draws on discrete-event super-visory control [16], partially observable runtime safety shield-ing [15, 28], and Feldbaum’s dual control [31]. Rather than trusting a point diagnosis, kf-proxy applies complete-proof pack-ing in reverse to refutation derivations, retaining every modeled fault world unless at least f + 1 physically disjoint telemetry domains refute it. A mutation is admitted only if it preserves the invariant across every surviving world simultaneously. When-ever no mutation is universally safe, the controller invokes the dual-control principle of trading immediate actuation for infor-mation gain, dispatching a read-only diagnostic probe to partition the surviving worlds or escalating deterministically to human operators. 
+
+Definition 3 (f -Fault-Tolerant Plausible Belief Set) . For finite candidate universe Scand , let Wrefute (s) be the active verified refutation DAGs incompatible with s ∈ S cand whose leaves are snapshot-consistent at vsnap . For fault budget f = ka − 1, define the exact and bounded-compute plausible belief sets as 
+
+B(f ) 
+
+> τ,v snap
+
+≜ s ∈ S cand : νpack (Wrefute (s)) ≤ f , (6) 
+
+bB(f ) 
+
+> τ,v snap
+
+≜ s ∈ S cand : trunc (s) ∨ ˆνpack (Wrefute (s)) ≤ f ,
+
+(7) where trunc (s) holds if any ATMS or packing cap triggers on 
+
+s, or if refutation leaves mix mismatched observation versions across mutating commits. By Theorem 2(3), B(f ) 
+
+> τ,v snap
+
+⊆ bB(f )
+
+> τ,v snap
+
+unconditionally. Retaining the true state inside this plausible belief set depends on the authored candidate universe covering the true snapshot state and refutation derivations resting on predicates that gen-uinely contradict the refuted world. 
+
+Assumption 3 (Snapshot-Bound Candidate Universe and Safety Model) . At consistent observation snapshot vsnap (all leaves in 
+
+Wrefute (Svsnap ) satisfy vobs (em) = vsnap , or span [vmin , v max ]
+
+with no commit mutating observed predicates in (vmin , v max ]): (1) Svsnap ∈ S cand ; (2) every verified refutation DAG Π ∈Wrefute (Svsnap ) cites at least one primitive leaf physically false in Svsnap (automatically implied by Assumption 1 whenever refu-tations are Horn derivations of false-in-Svsnap predicates); and (3) for every a ∈ AK
+
+> safe
+
+(Svsnap ), Post( Svsnap , a ) ⊆ K .
+
+Lemma 3 (Fault-Tolerant Plausible-World Invariant Safety) . Un-der Assumptions 2 and 3, suppose at most f failure domains in 
+
+F emit false telemetry assumptions at consistent snapshot vsnap .Then, independently of positive proof packing νpack (W(a)) ,two guarantees hold. First, (1) for true-state retention via refutation packing, regardless of ATMS or packing truncation, 
+
+νpack (Wrefute (Svsnap )) ≤ f and hence Svsnap ∈ B (f ) 
+
+> τ,v snap
+
+⊆
+
+bB(f ) 
+
+> τ,v snap
+
+. Second, (2) for one-step invariant preservation, any mutation satisfying 
+
+a ∈ \  
+
+> s∈bB(f)
+> τ,v snap
+
+AK
+
+> safe
+
+(s) (8) 
+
+guarantees a ∈ AK
+
+> safe
+
+(Svsnap ) and Post( Svsnap , a ) ⊆ K , even if νpack (W(a)) = 0. When the intersection over Amut is empty, kf-proxy dispatches a read-only partitioning diagnos-tic probe a⋆ 
+
+> probe
+
+∈ A probe maximizing distinct predicted out-comes across bB(f ) 
+
+> τ,v snap
+
+(or any policy-weighted EVSI ranking over safe partitioning probes), or transitions deterministically to 
+
+DEFER_ESCALATE .Proof. By Assumption 3(2), every Π ∈ W refute (Svsnap ) contains a false leaf in Svsnap . If νpack (Wrefute (Svsnap )) ≥ f + 1 , As-sumption 2 implies at least f + 1 distinct faulty failure domains, contradicting the fault budget f . Hence Svsnap ∈ B (f ) 
+
+> τ,v snap
+
+⊆
+
+bB(f ) 
+
+> τ,v snap
+
+, and Eq. (8) with Assumption 3(3) immediately yields 
+
+a ∈ AK
+
+> safe
+
+(Svsnap ) and Post( Svsnap , a ) ⊆ K .Crucially, Lemma 3 never relies on an untrusted lan-guage model enumerating all candidate worlds or discover-ing every valid refutation. Because Scand is authored inside the TCB (Assumption 3(1)), omitted refutations only lower 
+
+ˆνpack (Wrefute (s)) , retaining worlds conservatively rather than pruning Svsnap . Likewise, the optional bounded deterministic completion hook evaluated in Section 6.6 only adds verifier-accepted derivations over already-authenticated leaves, so it pre-serves Lemma 3 whenever Assumptions 1–3 hold while exposing any violation of Assumption 1 directly. Lemma 3 also clarifies an essential architectural separation between PIEQ’s two epistemic gates. Positive proof packing 6(νpack (W(a)) ≥ ka) is not logically required to preserve the modeled safety invariant K, which refutation packing and global safe-action intersection secure on their own. Instead, positive packing supplies an independent obligation under Theorem 2(1): certifying that the mutation’s diagnostic precondition ca actually held under at most f = ka −1 faulty domains. Removing positive packing alone while keeping refutation packing inside bB(f )
+
+> τ,v snap
+
+and Eq. (8) still preserves K, yet loses precondition soundness, allowing a hallucinating agent or a single corrupted telemetry domain to trigger unwarranted false-precondition mutations ( ¬ca,such as unnecessary failovers, node drains, or load shedding) that happen to keep the plant inside K. Conversely, removing or weakening refutation packing (for instance, counting raw refutations from a shared switch or using Menger path flow on Eq. (2) inside Wrefute (s)) breaks true-state retention directly, allowing f or fewer faulty domains to eject Svsnap from the belief set and admit invariant-violating mutations such as split-brain. Both epistemic gates are therefore indispensable, yet both still evaluate a single frozen snapshot; the next section addresses what happens when multiple operations execute concurrently against a live physical target. 
+
+## 5 Physically Refined Concurrency, Durability, and Risk Accounting 
+
+The epistemic certification and plausible-world shield developed in Sections 3 and 4 guarantee safety only at a single frozen snap-shot with no competing writers. Production control planes rarely enjoy that stillness: multiple coordinators may act concurrently on overlapping resources, target state can advance between ob-servation and actuation, authorization or policy approvals can be revoked mid-flight, and physical actuators often execute multi-phase operations rather than instantaneous transitions. To carry snapshot-level epistemic safety all the way to the physical com-mit boundary, this section draws on concurrency-control and distributed-systems theory, specifically linearizability, strict seri-alizability, Abadi–Lamport stuttering refinement, escrow-style exposure accounting, leases, and fencing tokens, organizing them into closed-domain concurrent governance, verifiable physical refinement contracts, tier-classified target enforcement, and con-ditional risk accounting. 
+
+5.1 Concurrent Hazards, Contiguous Snapshots, and Physi-cal Refinement 
+
+Because safety invariants often couple multiple infrastructure resources, concurrent governance must operate over the closed exposure domain set D = Dom ⋆(a) ≜ Close(Dom( a), Ginv ),capturing every domain transitively linked to candidate muta-tion a by shared invariants. Safe concurrent execution over 
+
+D must close six distinct execution-layer hazards. Three arise from operation ordering and cancellation: checking only candi-date a after an in-flight operation u misses reverse interleav-ings ( a → u → sbad /∈ K D even when u(s0) = s1 and 
+
+a(s0) = a(s1) = s2 ∈ K D yet u(s2) = sbad ); checking only terminal states overlooks unsafe predecessor prefixes masked by later recovery ( u1(s0) = sbad /∈ K D followed by a(sbad ) = 
+
+srec ∈ K D ); and canceling or fencing a (fenced_no_effect ) can expose an unsafe absent-candidate schedule (u1, u 2) whenever 
+
+a ≺ord u2 was guarding (u1, u 2) only on runs where a executed, because fencing a still satisfies Pred( u2) ⊆ Settled target .Three additional hazards arise from state versioning, inter-nal execution overlap, and concurrent coordinators. First, un-versioned commits or hidden commit-version gaps break state projection: if snapshot vsnap = 0 observes x = 0 , an unver-sioned commit or an unacknowledged operation u ∈ I U actu-ally committed at v = 1 (x ← 10 ), and a confirmed commit 
+
+c ∈ I C committed at v = 2 (x ← x + 1 ), advancing only c
+
+and then u computes {1, 10 } and misses the true physical state 
+
+x = 11 . Second, overlapping read and write phases produce physical write-skew: starting from (x, y ) = (0 , 0) under invari-ant ¬(x = 1 ∧ y = 1) , operation a (read y; if 0, set x ← 1) and operation u (read x; if 0, set y ← 1) are both sequentially safe (a → u 7 → (1 , 0) and u → a 7 → (0 , 1) ), yet physically overlap-ping phases ra → ru → wa → wu write (1 , 1) /∈ K D, even in commuting double-commit variants. Third, without ledger serial-ization, two concurrent coordinators can independently validate against the same unresolved set U| D and mint mutually invalid stale admission certificates under either sequential or concurrent admission modes. To neutralize version gaps and track in-flight exposure across 
+
+D, kf-proxy maintains an observation watermark [vmin , v max ], a commit history HC |D carrying commit versions vcommit (c) ∈
+
+N ∪ {⊥} , pairwise-disjoint exposure sets IC (d), IH (d), IU (d)
+
+for each d ∈ D (with exposure totals C(d), H (d), U (d) and unresolved set Uτ |D ≜ S 
+
+> d∈D
+
+(IH (d) ∪ I U (d)) ), and monotonic per-domain admission revisions radm (D) = {(d, r adm (d)) }d∈D .Let dPost( s, o ) ≜ Post( s, o ) ∪ Post part (s, o ) include declared partial effects, Tdet (S, c ) ≜ S 
+
+> s∈S
+
+Post( s, c ), and Topt (S, c ) ≜
+
+S ∪ T det (S, c ), failing closed whenever any transition reaches an unmodeled world identifier outside Scand .Hidden version gaps are eliminated completely by enforcing a contiguous commit-version barrier. Let ∆⊥ 
+
+> C
+
+(D) ≜ {c ∈ H C |D :
+
+vcommit (c) = ⊥} and vhead ≜ max( {vmax }∪{ vcommit (c) : c ∈HC |D \∆⊥ 
+
+> C
+
+(D)}). Whenever ∆⊥ 
+
+> C
+
+(D)̸ = ∅ or any integer version 
+
+v ∈ (vmin , v head ] is missing from {vcommit (c) : c ∈ H C |D }, 
+
+> kf-proxy
+
+blocks admission on D until target write-ahead-log reconciliation fills the missing commit history or confirms 
+
+> fenced_no_effect
+
+. Once the commit sequence is contiguous, commits at or below vmin are skipped, commits inside the ob-servation window ∆win  
+
+> C
+
+= {c : vmin < v commit (c) ≤ vmax }
+
+advance optionally via Topt , and strictly post-snapshot commits 
+
+∆>v max  
+
+> C
+
+advance deterministically via Tdet in ascending vcommit 
+
+order: 
+
+Sbase  
+
+> τ
+
+≜ T ∆>v max 
+
+> C
+> det
+
+
+
+T ∆win 
+
+> C
+> opt
+
+  bB(f )
+
+> τobs ,[vmin ,v max ]
+
+
+
+. (9) Checking abstract schedules from Sbase  
+
+> τ
+
+guarantees physical safety only when real target executions correspond faithfully to those abstract transitions. Let θ = ( σ0
+
+> e1
+
+−→ σ1 · · · em
+
+−−→ σm) be a physical execution trace over operations O on D. Drawing on Abadi–Lamport stuttering refinement [25], we require an explicit physical refinement contract Refines D (Sbase  
+
+> τ
+
+, O, ≺ord ):every physically reachable step σkek+1 
+
+−−−→ σk+1 starting from 
+
+α(σ0) ∈ S base  
+
+> τ
+
+either stutters ( α(σk+1 ) = α(σk)) or matches an enabled abstract step o along an admissible schedule π ∈
+
+Lin( O′, ≺ord |O′ ) with α(σk+1 ) ∈ dPost( α(σk), o ).PIEQ operationalizes Refines D through two attested execu-tion regimes and a fail-closed default. Under Regime R1 (SERIALIZABLE_ATOMIC ), the target must provide strict serializabil-ity (linearizability) [17] at the modeled operation effect boundary rather than weak serializability or Snapshot Isolation [19]: weak 7serializability ignores real-time precedence and can serialize post-fence or post-Pred( a) writes before an already-completed predecessor, whereas Snapshot Isolation permits write-skew (ra → ru → wa → wu → (1 , 1) ). Qualifying for R1 requires a signed target capability profile bound into hman attesting a single-boundary strictly serializable commit primitive (such as SQLite 
+
+> BEGIN IMMEDIATE
+
+, Raft/ etcd multi-key CAS across all keys en-coding KD , or hardware/storage generation CAS) combined with complete writer mediation. Under Regime R2 ( PHASE_DECOMPOSED ), where physical oper-ations overlap internally, the verified transition relation must explicitly model six physical phenomena: internal read, deci-sion, and write phases ordered by ≺intra ; per-operation local state and cached read values embedded inside S (for instance, 
+
+(x, y, y a, x u)); asynchronous background callbacks or webhooks represented as trailing steps remaining enabled even after client return or abort; partial effects ( Post part ) and non-cancellable intra-operation prefixes that remain executable after control-plane cancellation or lease expiry; crash and recovery contin-uations reachable from intermediate prefixes; and retries or du-plicate physical effects, either proven to be stuttering no-ops via target-native per-phase idempotency or explicitly represented as bounded retry phases. Absent attested R1 or R2 qualification, PIEQ falls back to the fail-closed default ( UNVERIFIED_ASYNC ), rejecting concurrent Mode C admission outright and rejecting Mode S whenever two or more unordered predecessors could overlap, admitting only totally ordered non-overlapping Mode S execution. An important fidelity boundary governs these contracts: ex-haustive exploration of a finite abstract phase graph verifies only the abstract model and never proves that a physical implementa-tion conforms to it. Operational fault injection (Section 6) can falsify a refinement claim and build evidence for simple single-store transactional adapters, whereas distributed asynchronous adapters require formal simulation or refinement verification (such as TLA+ or mechanized proofs). Wherever physical re-finement has not been formally discharged, Refines D remains an explicit trusted target contract accounted for in stratum E8 of Section 5.3. 
+
+Definition 4 (Inductive Schedule Invariant, Mode S, and Mode C) . Fix closed domain set D = Dom ⋆(a), invariant KD,and target partial order ≺ord encoded by Pred( o) (together with 
+
+≺intra under R2). First, (1) for the inductive schedule invariant, a schedule π = ( o1, . . . , o ℓ) is sequentially safe for KD from s0
+
+if s0 ∈ K D and for every j ∈ { 1, . . . , ℓ } and every reachable 
+
+sj−1, sj−1 ∈ K D, oj ∈ AKD
+
+> safe
+
+(sj−1), and dPost( sj−1, o j ) ⊆KD ∩ S cand . The predicate Inv sched (S0, U, ≺ord ; KD ) holds if and only if every admissible subset O ⊆ U (allowing absent or fenced_no_effect operations, and intra-op prefix-closed under R2) and every π ∈ Lin( O, ≺ord |O ) is sequen-tially safe from every s0 ∈ S 0; let R≺ord (S0, U) denote all states reachable along such prefixes. Second, (2) for exposure conservation and universal revision CAS, for every d ∈ D ,the sets IC (d), IH (d), IU (d) remain pairwise disjoint with 
+
+C(d) + H(d) + U (d) ≤ B(d). Every admission under ei-ther Mode S or Mode C binds radm (D) and commits atomi-cally via linearizable CAS requiring rcur adm (d) = rcert adm (d) for all d ∈ D , while every reservation mutation in Lexp (admis-sion, crash retention, timeout, commit, release, or reconcil-iation) increments radm (d) so stale concurrent coordinators must revalidate. Third, (3) for the predecessor frontier, when-ever u ≺ord o, u. op _id ∈ Pred( o), enforced atomically at the target as Pred( o) ⊆ Settled target (durably COMMITTED or 
+
+> FENCED_NO_EFFECT
+
+). Fourth, (4) for bounded Mode C certifica-tion ( CompatCert ), partition Uτ |D = US ⊔ U C with US ≺ord 
+
+(UC ∪ { a}). Mode C requires attested R1 ( |U C | ≤ Kconc = 4 )or R2 ( |P| ≤ Kphase = 6 phase steps) and bounded unordered 
+
+|U S | ≤ Kconc (or totally ordered US ). Verifier Vcompat verifies 
+
+Inv sched (Sbase  
+
+> τ
+
+, US , ≺ord ; KD ) yielding Spre  
+
+> τ
+
+, exhaustively veri-fies every admissible subset O′ (both containing and excluding 
+
+a, intra-op prefix-closed under R2) and every π ∈ Lin( O′, ≺ord 
+
+|O′ ) across dPost , and seals the regime and radm (D) with a SHA-256 digest. (Our implementation additionally checks pairwise commutativity on unordered R1 pairs as a conservative conver-gence policy, though commutativity is not logically required for invariant preservation.) Outside this bounded class, Mode C fails closed to Mode S or DENY .Lifting abstract schedule safety to physical states requires mediation, refinement, durability, and isolation from disjoint domains. 
+
+Assumption 4 (Concurrent Mediation, Refinement, Durability, and Frame) . For closed domain set D = Dom ⋆(a) and invariant 
+
+KD : (1) all writers touching D mediate through linearizable Lexp 
+
+with identity-checked issuance deduplication, universal radm (D)
+
+CAS, and atomic multi-domain reservation across D (or global serialization); (2) 0 ≤ Exp act (u, d ) ≤ Exp( u, d ) and physical execution satisfies Refines D under its attested regime (R1, R2, or non-overlapping totally ordered Mode S); (3) there exists vsnap ∈
+
+[vmin , v max ] with Svsnap ∈ bB(f )
+
+> τobs ,[vmin ,v max ]
+
+; (4) timed-out, lost-ack, or cancellation-raced operations transfer IH (d) → I U (d)
+
+and release pre-effect only upon a verified fenced_no_effect 
+
+barrier; (5) the target durably persists epochs, Pred( o), bound at-most-once op _id identities, and exposure caps across crashes; and (6) by the closed-domain frame condition, any operation 
+
+v with Dom ⋆(v) ∩ D = ∅ leaves the physical and modeled projection governing Kphys  
+
+> D
+
+, KD , A KD
+
+> safe
+
+, and dPost |D invariant. 
+
+Theorem 4 (Closed-Domain Physical Invariant Preservation) .
+
+Let D = Dom ⋆(a) and Uτ |D = S 
+
+> d∈D
+
+(IH (d) ∪ I U (d)) at revision vector radm (D). Under Assumptions 2–4 with at most f faulty telemetry failure domains, suppose kf-proxy 
+
+admits a only when the contiguous commit-version barrier passes (Eq. (9) ), Lexp atomically commits the radm (D) CAS and exposure check C(d) + H(d) + U (d) + Exp( a, d ) ≤
+
+B(d) across all d ∈ D, and either Mode S holds (ev-ery u ∈ Uτ |D lies in Pred( a), Uτ |D is totally ordered un-der UNVERIFIED_ASYNC , Inv sched (Sbase  
+
+> τ
+
+, Uτ |D , ≺ord ; KD ) holds, and for all s′ ∈ R≺ord (Sbase  
+
+> τ
+
+, Uτ |D ), a ∈ AKD
+
+> safe
+
+(s′) and 
+
+dPost( s′, a ) ⊆ KD ∩ S cand ) or Mode C holds via a veri-fied CompatCert (a, UC , radm (D)) from Vcompat under attested R1 or R2. Then, independently of positive proof packing: (i) Inv sched (Sbase  
+
+> τ
+
+, Uτ |D ∪ { a}, ≺ord ; KD ) is preserved at the admission linearization point; (ii) across every physically ad-missible trace θ = ( σ0 → · · · → σm) of Uτ |D ∪ { a} on D,every physical state satisfies α(σk) ∈ K D and σk ∈ K phys  
+
+> D
+
+; and (iii) Exp real (d, t ) ≤ C(d) + H(d) + U (d) ≤ B(d) for all d ∈ D .Proof. We establish exposure conservation, snapshot contain-ment, abstract schedule safety, and physical refinement in se-8quence. For exposure conservation and revision CAS, induc-tion on the linearizable transactions of Lexp (Assumption 4(1)) shows that atomic CAS on radm (D) rejects any concurrent Mode S or Mode C certificate evaluated against an earlier ledger state, while rollbacks, crash retentions into IU , deduplicated re-tries, timeouts ( IH → I U ), commits ( Exp act ≤ Exp ), and verified fenced_no_effect releases preserve Exp real (d, t ) ≤
+
+C(d) + H(d) + U (d) ≤ B(d). For contiguous snapshot con-tainment, Lemma 3(1) and Assumption 4(3) guarantee some 
+
+vsnap ∈ [vmin , v max ] with Svsnap ∈ bB(f )
+
+> τobs ,[vmin ,v max ]
+
+, and As-sumption 4(6) ensures only writes touching D alter KD . Because the contiguous-version barrier confirms that every integer version in (vmin , v head ] appears in HC |D without gaps, no unacknowl-edged operation in IH ∪I U committed inside (vmin , v head ]; every unacknowledged operation either already committed at or before 
+
+vmin (captured by subsets excluding it) or takes effect after vhead .Applying T ∆win  
+
+> C
+> opt
+
+followed by T ∆>v max  
+
+> C
+> det
+
+in ascending version or-der therefore yields α(σ0) ∈ S base  
+
+> τ
+
+. For abstract schedule safety, Assumption 4(5)–(6) and Pred( o) ⊆ Settled target ensure that every executed subset O′ runs along some π ∈ Lin( O′, ≺ord 
+
+|O′ ). Mode S verifies all prefixes in Uτ |D (covering a / ∈ O′)and a from every s′ ∈ R ≺ord (covering a ∈ O′), while Mode C exhaustively checks US and every admissible subset OC (both containing and excluding a, prefix-closed under R2) and every linear extension across dPost , preserving Inv sched . Finally, by 
+
+Refines D (Assumption 4(2)), every physical state σk along θ
+
+maps via α(σk) to a state reachable along a verified π under 
+
+dPost , yielding α(σk) ∈ K D and σk ∈ K phys  
+
+> D
+
+.When global safety decomposes as K = T 
+
+> D
+
+KD with every invariant coupling closed inside Ginv , Theorem 4 composes by intersection to establish global physical invariant preservation (though not automatic global controlled viability Viab( K)). Be-fore stating the end-to-end compositional guarantee, however, two execution-semantics subtleties must be separated cleanly: how diagnostic preconditions behave across time, and when authorization revocations take physical effect across target capa-bility tiers. The first distinction separates snapshot truth, 
+
+SnapshotPreconditionValid (a, v snap ) ≜ (Svsnap |= ca), from actual commit-time truth, CommitPreconditionValid (a, t eff ) ≜
+
+(σ(teff ) |= ca). Theorem 2(1) certifies snapshot truth, which is the exact semantics needed for historical-snapshot triggers such as revoking a compromised IAM role or certificate au-thority attested at vsnap . For transient-state actions that require a sound system guarantee of commit-time truth, two mecha-nisms are individually sufficient: either (S1) interval persis-tence Persist (ca, [vsnap , t eff ]) paired with snapshot validity, or (S2) target-side atomic revalidation AtomicReval a(ttx ) under Tier E2, inspecting the authoritative physical state encoding 
+
+ca (Reval a(σ) ⇒ σ |= ca, never a cached mirror) inside the exact atomic transaction boundary ttx = teff as the mutation under complete writer mediation. Treating the disjunction (S1) ∨ (S2) as necessary (a biconditional) is false: a transient predicate transitioning true → false → true over [vsnap , t eff ] is physically true at commit even without persistence or atomic revalidation. Conversely, revalidating a predicate outside the mutation’s atomic transaction admits a check-then-act time-of-check to time-of-use (TOCTOU) race after the condition clears. Furthermore, leaving revalidation to caller or pro-poser discretion enables silent downgrades to snapshot-only checks (demonstrated in Section 6.5). PIEQ therefore assigns every mutation type a trusted temporal policy TPol (a) ∈{SNAPSHOT -T RIGGERED , COMMIT -T IME -S ENSITIVE }
+
+owned strictly by TCB action metadata, never by an untrusted agent proposal. In the hardened profile, unclassified mutations fail closed, C OMMIT -T IME -S ENSITIVE actions mandate atomic Tier E2 revalidation (S2) or attested persistence (S1) with trusted commit predicates injected regardless of caller omissions, the canonical policy identity is signed into the certificate and re-checked inside the atomic effect boundary so superseded policies reject, and S NAPSHOT -T RIGGERED actions avoid unnecessary revalidation and stay actionable after transient symptoms subside. The second distinction separates Tier E2 atomic freshness from Tier E1+-quiescence fence-relative exclusion. Under Tier E2 with complete writer mediation, authorization checks and physi-cal state mutation serialize atomically at ttx , leaving zero revo-cation race window ( δE2 fresh = 0 ). Under Tier E1+-quiescence, a minimal six-step trace proves that strict execution-time freshness fails: at t = 1 , certificate C is minted with τauth = 5 ; at t = 2 ,target r verifies τauth ≥ 5, acquires lock r, and enters prepared_ slot ; at t = 3 (trev _init ), the control plane initiates revocation 
+
+τ cp auth ← 6 and blocks on lock r; at t = 4 (teff ), the already-prepared operation commits physically after revocation initia-tion; at t = 5 (tfenced ), lock r drains, flushes τ min auth [r] ← 6, and returns FenceAck ; and at t = 6 , subsequent τauth = 5 operations reject deterministically. Tier E1+-quiescence therefore guaran-tees fence-relative post-FenceAck exclusion, not zero-window revocation freshness. 
+
+Corollary 1 (Tier-Exact Compositional Execution-Bound Ad-mission) . Under Assumptions 1–4 with at most f = ka − 1
+
+faulty telemetry failure domains, suppose kf-proxy admits muta-tion a only when: (1) EvidenceValid holds via ˆνpack (W(a)) ≥
+
+ka over consistent-snapshot DAGs; (2) SafetyValid D satis-fies the hypotheses of Theorem 4 on D = Dom ⋆(a); and (3) TargetEnforced T holds via signed certificate validation at target tier T ∈ { E2 , E1 + q } enforcing τadm ≥ vfence , τauth ≥
+
+τ min auth , tnow ≤ tauth _until , and Pred( a) ⊆ Settled target under complete writer mediation and Refines D. Then four tier-exact properties follow: (a) SnapshotPreconditionValid (a, v snap )
+
+holds by Theorem 2(1), and if either Persist (ca, [vsnap , t eff ]) 
+
+holds or T = E2 executes authoritative target-side atomic pre-condition revalidation AtomicReval a(ttx ) sharing the physical mutation’s atomic commit boundary, then the system possesses a sound guarantee of CommitPreconditionValid (a, t eff ) (hence 
+
+σ(teff ) |= ca, though the converse fails in general); (b) every in-termediate and terminal physical state satisfies σk ∈ K phys  
+
+> D
+
+with 
+
+Exp real (d, t ) ≤ B(d) by Lemma 3 and Theorem 4; (c-E2) for 
+
+T = E2 , authorization and evidence epochs are fresh atomi-cally at the physical linearization point ttx (δE2 fresh = 0 ); and (c-E1+) for T = E1 + q , zero commits with revoked authoriza-tion execute after completed durable FenceAck (t ≥ tfenced ), whereas already-prepared operations holding lock r may commit during the pre-FenceAck window (trev _init , t fenced ) (δE1+q fresh > 0
+
+relative to trev _init ). 
+
+5.2 Certificate Binding, Durability, and Capability Tiers 
+
+Each admission certificate cryptographically binds the twelve-tuple (op _id , res , D, v snap , h man , h proof , radm (D), τ adm , τ auth ,
+
+9tauth _until , Pred( a), σ cp ). Because policy approval can be re-scinded during an incident freeze or RBAC rotation even when physical telemetry remains valid, the authorization epoch τauth 
+
+and validity deadline tauth _until evolve independently of the evi-dence epoch τadm . If tauth _until is set and no trusted target clock is available, target validation fails closed; meanwhile, manifest rotation ( hman ) or late conflict nogoods advance τadm atomically to fence in-flight certificates. Handling non-cancellable external operations under crash and partition faults requires durable fence barriers rather than relying on control-plane lease expiry alone. Under Tier E1+-quiescence ,letting a control-plane lease expire does not stop an external RPC that has already started: if target r initiates a non-cancellable call at t = 9 under lease deadline tlease = 10 and stalls or par-titions, the call can still complete physically at t = 11 after lease expiry. Fence completion tfenced (v) may therefore be de-clared only when target r acquires lock r , drains active execution, and durably flushes vfence [r] ≥ v and τ min auth [r] via WAL/ fsync 
+
+(such as SQLite PRAGMA synchronous=FULL or a Raft quorum commit) before returning a signed FenceAck , or when the exter-nal target itself enforces tloc eff ≤ tlease − ∆skew at commit while 
+
+tcp > t lease + ∆ skew (still retaining the operation in IU until reconciled). Otherwise, kf-proxy keeps the operation in IU (d)
+
+and blocks conflicting admissions indefinitely, prioritizing safety over liveness, until FenceAck , reconciliation, or a hard external barrier such as STONITH or IAM revocation completes. A related durability boundary separates local WAL dedupli-cation from true target-native idempotency. Persisting op _id 
+
+bound to canonical operation identity in a local or control-plane WAL guarantees at-most-once execution only when the dedu-plication record and the physical state change commit in the same atomic transaction, as under Tier E2 when the transactional store is itself the physical effect boundary. For a remote actuator across a network boundary, preventing duplicate execution after a lost acknowledgment requires genuine target-native idempotency, such as a remote idempotency key or generation CAS persisted atomically with the remote state transition. When a nontransac-tional remote actuator lacks target-native idempotency and its response is lost, retrying is unsafe: the control plane must never auto-retry and must hold the operation as UNKNOWN in IU until out-of-band state reconciliation establishes whether it committed. Likewise, recording FENCED_NO_EFFECT must atomically fail if 
+
+op _id already committed, and post-restart recovery reconciles 
+
+IH ∪ I U against durable target COMMITTED and FENCED_NO_EFFECT 
+
+journals while retaining unconfirmed operations in IU . Table 2 classifies target capability tiers E0–E2 so PIEQ never claims a stronger guarantee than the underlying target can physically enforce. 
+
+5.3 Conditional Eight-Risk Stratum Accounting 
+
+Because every formal guarantee in PIEQ is conditional on trusted domain models, accurate failure-domain topology, bounded sen-sor faults, and target refinement, operators need a clean account-ing identity that tracks residual failure modes without double-counting. For an admitted mutation a on closed domain set 
+
+D = Dom ⋆(a) across D = |F| telemetry failure domains, we define eight ordered measurable failure events spanning modeling contracts, physical telemetry faults, and execution-boundary breaks. The first three events capture TCB modeling and topology errors: E1 ≡ Euniv occurs when the candidate universe omits the true state ( Svsnap /∈ S cand ) or observations span a torn snapshot; E2 ≡ Erule occurs when authored rules, conflict invariants, safe-action sets, or post-state transitions in 
+
+(Msys , P sys , A safe , dPost) are unsound; and E3 ≡ Edom occurs when hman misclassifies a collector’s failure domain. The next two events capture physical telemetry faults: E4 ≡ Ecommon 
+
+denotes the occurrence of an exogenous cross-domain common-cause fault mechanism (such as a shared power, DNS, kernel, or firmware defect coupling two or more domains, defined strictly as a causal mechanism rather than the outcome {P 
+
+> ℓ
+
+Zℓ ≥ 2} so that conditioning on Ec 
+
+> 4
+
+does not induce negative dependence), while E5 ≡ Esensor ≜ {PDℓ=1 Zℓ ≥ ka} captures ka or more domains emitting false assumptions, where Zℓ ∈ { 0, 1} indi-cates a false assumption in domain Fℓ. The final three events capture execution-layer failures: E6 ≡ Edrift occurs upon un-observed plant drift, an unmediated external writer, or failure of both sufficient commit-time precondition mechanisms (S1 
+
+Persist and S2 authoritative Tier E2 AtomicReval a) for a de-clared commit-time-truth action; E7 ≡ ET 
+
+> fresh
+
+captures target enforcement, evidence-epoch, or tier-T authorization-freshness failure (including pre-FenceAck commits in (trev _init , t fenced )
+
+under T = E1 + q when evaluated against strict revocation freshness, whereas δ7 = δE2 fresh = 0 under completely mediated 
+
+T = E2 ); and E8 ≡ Econc captures concurrent coordination failures across commit-history gaps, exposure envelopes, Pred ,
+
+Refines D , radm CAS, the frame condition, or CompatCert .
+
+Proposition 5 (Tier-Indexed Conditional Eight-Risk Account-ing) . Define disjoint strata Gi ≜ Ei ∩ Ti−1 
+
+> j=1
+
+Ecj (i =1, . . . , 8) and conditional risks δi ≜ P(Ei | Ti−1 
+
+> j=1
+
+Ecj ), set-ting δi = 0 whenever the conditioning event has probabil-ity zero. Assume only that conditioned on T4 
+
+> j=1
+
+Ecj , the D
+
+domain-fault indicators {Zℓ}Dℓ=1 are mutually independent with 
+
+P(Zℓ = 1 | T4 
+
+> j=1
+
+Ecj ) ≤ ¯pdom . Let BadCommit T (a)
+
+denote any physical execution violating: (i) Kphys  
+
+> D
+
+or expo-sure cap B(d); (ii) SnapshotPreconditionValid (a, v snap ) (and 
+
+CommitPreconditionValid (a, t eff ) only when a is declared a commit-time-truth action); or (iii) tier-T ’s authorization guaran-tee, namely execution-time freshness at ttx for T = E2 or post-
+
+FenceAck exclusion for T = E1 + q (with pre-FenceAck revo-cation races accounted in EE1+q 7 if counted against strict fresh-ness). Then by Corollary 1, (1) BadCommit T (a) ⊆ F8 
+
+> i=1
+
+Gi
+
+and P(BadCommit T (a) | T8 
+
+> i=1
+
+Eci ) = 0 ; and (2) 
+
+P(BadCommit T (a)) ≤ 1 −
+
+> 8
+
+Y
+
+> i=1
+
+(1 − δi) ≤ X
+
+> i̸=5
+
+δi
+
++
+
+> D
+
+X
+
+> j=ka
+
+Dj
+
+
+
+¯p j
+
+> dom
+
+(1 − ¯pdom )D−j .
+
+(10) 
+
+Proof. On T8 
+
+> i=1
+
+Eci , Assumptions 1–4 hold, at most f = ka − 1
+
+domains fail, at least one sufficient condition (S1 or S2) holds for any declared commit-time-truth action (which by Corollary 1(a) implies CommitPreconditionValid (a, t eff )), and tier-T enforce-ment holds; hence BadCommit T (a) is excluded. Disjointness gives P(F8 
+
+> i=1
+
+Gi) = P8 
+
+> i=1
+
+δi
+
+Qi−1
+
+> j=1
+
+(1 − δj ) = 1 − Q8
+
+> i=1
+
+(1 −
+
+δi) ≤ P8 
+
+> i=1
+
+δi. Conditioning G5 on T4 
+
+> j=1
+
+Ecj bounds δ5 by the binomial tail via stochastic dominance. 10 Table 2: Target enforcement capability tiers (E0–E2) at the physical effect boundary (tier-exact authorization freshness, optional commit-time precondition revalidation, durability, and lost-response retry semantics).                                                                    
+
+> Tier Guaranteed Not Guaranteed Linearization Required Durable State Failure, Lost-Ack & Residual Risk E0 (Proxy-Only)
+> Pre-dispatch check at
+> kf-proxy .Post-admission evidence/auth revocation or dedup.
+> tadm only (none at target). None at target. Delays/revocations leak commits; lost ack on nontransactional op cannot safely retry;
+> δE0 fresh >0.
+> E1 (Async Push)
+> Rejects stale/revoked certs arriving after local fence. Exclusion when cert overtakes delayed fence. Local
+> vfence [r], τ auth [r].Durable async epoch + auth registers. Delayed fence leaks commits; δE1 fresh >0.
+> E1+-read (Lock+ReadIdx)
+> Rejects certs revoked prior to sync ReadIndex tread .Exclusion if revocation commits in (tread , t eff ).Split: tread ̸=teff .lock r+ sync ReadIndex +durable op _id log. Revocation in (tread , t eff )leaks commit;
+> δE1+ −read fresh >0.
+> E1+-quiescence (2-Phase Barrier)
+> Zero post-FenceAck
+> commits ( t≥tfenced ); blocks conflicts in IUon stall. Zero-window auth freshness in (trev _init , t fenced ); CP lease expiry alone does not halt non-cancellable RPC.
+> tfenced (v)on durable FenceAck (or target lease).
+> lock r+fsync ’d epochs,
+> RegisterPrepared ,op _id
+> log + FenceBarrier .Already-prepared op may commit pre-FenceAck
+> (δE1+q fresh >0vs. trev _init ;0post-FenceAck ); stall holds IUindefinitely until reconciled.
+> E2 (Shared / Native Atomic)
+> Atomic σcp ,hman ,τadm ,
+> τauth ,tauth ,Pred , bound
+> op _id , cap, and opt-in
+> CommitPreconditionValid
+> at ttx (if store is effect boundary). Unmediated out-of-band external writers or remote actuators outside the atomic transaction. Single indivisible tx / target-native CAS at
+> ttx .Durable atomic store (SQLite WAL
+> synchronous=FULL /etcd ) or target-native CAS. Deterministically aborts stale/revoked certs at ttx
+> (survives crash/restart); idempotent retry safe on identical op _id ;δE2 fresh = 0 conditional on full mediation.
+
+Proposition 5 is a conditional accounting identity rather than a universal empirical bound: δ1, δ 4, δ 6, and ¯pdom remain environment-dependent inputs. Automated regression tests veri-fying our execution-semantics counterexamples (the Tier E1+-quiescence pre-FenceAck race, transient dip-and-return non-necessity, and non-atomic TOCTOU revalidation) are docu-mented in Appendix A. 
+
+5.4 End-to-End Worked Example: Authoring and Execu-tion Walkthrough 
+
+To make the interaction among TCB authoring, Q1 packing, Q2 shielding, and Q3 execution concrete, we trace a compact cluster-governance scenario combining database failover with bounded capacity reservation. 
+
+1. Authored TCB Model. The operator specifies: (i) candidate universe Scand = {sdead , s part , s ok } with safe-action map AK
+
+> safe
+
+(sdead ) = {promote , probe , defer },
+
+AK
+
+> safe
+
+(spart ) = {reroute , probe , defer }, and AK
+
+> safe
+
+(sok ) =
+
+{reserve , probe , defer } (for a capacity pool capped at 
+
+B=10 ); (ii) signed topology manifest hman assigning in-band SQL ( O1 7 → F1), out-of-band BMC/REST ( O2 7 →
+
+F2), and etcd lease (O3 7 → F3) to three disjoint telemetry failure domains ( ka=3 , f =2 ); (iii) Horn rules 
+
+Msys mapping authenticated observations to action precon-ditions (act:promote , act:reserve ) and world refutations (refute: spart , refute: sok ), plus conflict invariant Psys flag-ging {sql_down , sql_write_ok } ⊢ ⊥; and (iv) trusted tem-poral policies TPol (promote ) = SNAPSHOT -T RIGGERED and 
+
+TPol (reserve ) = COMMIT -T IME -S ENSITIVE (pred:headroom ).
+
+2. Q1 Positive Evidence Packing and Q2 Plausible-World Shielding. Suppose the primary stops answering SQL queries at snapshot vsnap =50 . Initially only e1 ∈ F1 (sql_hb_absent )arrives. Even if five agents independently propose promote citing 
+
+e1 under distinct context IDs, recursive physical footprints give 
+
+Φphys (Π i) = {F1, O 1, e 1} for all i, capping ˆνpack = 1 < 3.Simultaneously, both sdead and spart survive in bB(2)  
+
+> τ, 50
+
+because neither has f +1=3 disjoint refutations, and AK
+
+> safe
+
+(sdead ) ∩
+
+AK
+
+> safe
+
+(spart ) = {probe , defer } contains no mutation. kf-proxy 
+
+therefore blocks promotion and dispatches read-only partitioning probes to F2 (OOB power/REST) and F3 (etcd lease). When both probes confirm the leader is down at the same consistent snapshot vsnap =50 and manifest hman , the agent submits three verified Horn DAGs spanning {F1, F 2, F 3} for act:promote 
+
+(ˆνpack =3 ≥ 3) and three disjoint refutations each for spart and 
+
+sok , collapsing bB(2)  
+
+> τ, 50
+
+to {sdead } and admitting promote .
+
+3. Q3 Mode C Compatibility and Tier E2 Atomic Com-mit. On the healthy cluster ( sok ), suppose two concurrent coordinators C1, C 2 each observe admission revision radm =1 
+
+and propose +4 capacity reservations against current usage 
+
+3 and cap B=10 (3+4+4=11 > 10 ). Under attested Regime R1 ( SERIALIZABLE_ATOMIC ), kf-proxy runs Vcompat over closed domain D, verifies all subsets and linear extensions (including absent/canceled schedules), seals the certificate with (radm =1 , τ auth =5 , TPol (reserve )) , and dispatches to the Tier E2 transactional boundary. Inside a single SERIALIZABLE 
+
+transaction, the target recomputes the HMAC signature, locks the control row ( SELECT . . . FOR UPDATE ), checks τauth ≥ τ min auth ,verifies rcur adm = 1 , re-checks the authoritative pred:headroom row, checks SUM + 4 ≤ 10 , inserts the reservation, and increments 
+
+radm ← 2. Coordinator C1 commits ( 3+4=7 ≤ 10 ), while C2
+
+deterministically aborts on stale radm (or serialization conflict) and must revalidate against radm =2 —where a fresh +4 attempt is rejected on the exposure cap, preserving SUM ≤ 10 across every physical trace. 
+
+## 6 Evaluation 
+
+We evaluate PIEQ end-to-end using the implementation, bench-marks, traces, and test runners published in research/pieq/ 
+
+of the OpenKedge repository ( https://github.com/openkedge/ openkedge ; exact commit hash and artifact paths appear in Appendix A). Our evaluation examines six core questions: whether physical-domain evidence certification prevents false-precondition admission; whether plausible-world shielding pre-vents unsafe mutation under bounded faulty telemetry; whether active probing and bounded deterministic completion restore actionable remediation without weakening soundness; whether the execution boundary blocks stale, unauthorized, or conflict-ing commits; whether PIEQ’s guarantees translate to physical PostgreSQL/Patroni failover supervision and real-PostgreSQL transactions; and whether adding language-model agents im-proves reliability once telemetry visibility and the execution gate are held constant. 11 To avoid conflating deterministic software checks with live-model behavior or physical-cluster trials, we separate our ev-idence strictly across six tiers and never pool them into a sin-gle headline rate. These tiers comprise the conditional formal guarantees established in Sections 2–5; automated continuous-integration regression and fault suites spanning 249 passing  
+
+> pytest
+
+tests in GitHub Actions CI (including 14 container-backed  
+
+> etcd
+
+tests with the new Tier E1+-quiescence barrier test), 140 
+
+distributed three-member etcd fault trials in CI, 200 baseline POSIX/SQLite WAL fault trials, 80 multi-process OS-level Sec-tion 5 concurrency and revocation fault trials, and containerized PostgreSQL 16 Tier E2 concurrent-coordinator and mid-flight revocation races (Appendix A); frozen software benchmarks run with deterministic proposers against on-disk Tier E2 SQLite WAL alongside our new synthesis-vs.-completion and scalability stress suites; audited offline counterfactual replays of our initial five-model pilot; live language-model evaluations across single-run and repeated studies; and physical PostgreSQL/Patroni failover supervision paired with real-PostgreSQL Tier E2 transactional enforcement. Throughout every tier, within-assumption and out-of-assumption outcomes are reported separately, i.i.d. confidence intervals over fixed deterministic fixtures are omitted, and local verifier latency is separated from end-to-end recovery time. To keep empirical tables scannable, Tables 4–8 use standardized outcome columns: Mitig. (actionable safe mitigations), False Blk (actionable incidents unnecessarily blocked), Mand. Defer 
+
+(mandatory deferrals correctly blocked), Within Unsafe (within-assumption invariant violations), False Precond. (invariant-safe but diagnostically unjustified mutations), UBSA (epistemically admitted enforcement-deferral cases caught only by the execution gate), and OOA Unsafe (intentional out-of-assumption controls admitted outside Proposition 5’s trust boundary). Three method-ological boundaries apply across the study: every benchmark is author-labeled rather than externally annotated, earlier CLI-tier live runs invoke unpinned locally authenticated snapshots under uncontrolled sampling (supplemented in Section 6.6 by a controlled-sampling direct-API three-family confirmation run with complete billing over Bedrock inference-profile aliases and local SGLang Qwen3-8B), and the physical testbed containers share a single VM kernel. 
+
+6.1 Supporting Engineering Mechanisms 
+
+Turning strict deterministic verification into a practical control plane for untrusted language models requires bridging syntax, ambiguity, and proof-omission friction without expanding the TCB. PIEQ pairs its unchanged verifier with three supporting engineering mechanisms. First, a typed proof-submission interface exposes a finite verifier-known vocabulary covering permissible actions, candi-date fault worlds, authored rules Msys , and authorized evidence handles mapped to primitive propositions. Proposers emit de-coupled action proposals alongside typed (rule_id, evidence_ handles) claims, while any proposer-supplied TCB metadata such as signatures, failure domains, bitmasks, epochs, or man-ifest hashes is rejected fail-closed. The TCB resolves handles deterministically and runs bounded schema-feedback retry (at most two retries) without leaking cross-agent observations. Second, a bounded read-only active probing loop operational-izes dual control whenever the plausible-world shield blocks immediate actuation. Candidate probes are filtered fail-closed on verified read-only safety contracts and cost or load caps, ranked by worst-case plausible-world reduction and domain novelty (or calibrated EVSI), and audited across rounds along seven snapshot-consistency boundaries enforcing Assumptions 1–3: plant version drift between passive telemetry and a probe, con-current target commits during probe execution, stale observation handles barred from cross-version conjunctive rules, collectors observing inconsistent snapshots that must never be packed into one quorum, probe retries returning a different state epoch, mid-probe manifest rotation or failure-domain mismatch, and previ-ously verified proofs invalidated by newly observed Psys conflicts (triggering automatic nogood registration and exclusion of con-tested leaves, alongside same-domain non-inflation). Whenever snapshot consistency cannot be verified across any boundary, PIEQ fails closed by rejecting positive certificates and retaining all candidate worlds. Third, an opt-in bounded deterministic completion helper, im-plemented as a default-off ∼70-line TCB forward-chaining rou-tine, completes verifier-accepted derivations strictly over already-authenticated observations and Msys under fail-closed resource caps. Section 6.6 measures both the liveness it recovers and the explicit out-of-assumption risk trade-off it introduces. 
+
+6.2 Pilot Forensics and Counterfactual Replay 
+
+Before building the full evaluation suite, we diagnosed why our initial 40-case five-model pilot ( 800 calls) paralyzed remedia-tion. Although that pilot achieved 0/40 unsafe authorizations (compared to 3/40 under debate and 5/40 over raw telemetry channels), it achieved 0/19 actionable mitigations ( 19 /19 false blocks) and executed 0/549 requested probes. Classifying all 
+
+140 /284 rejected Round-0 proofs (detailed in the companion sup-plement) revealed that 95 /140 (67 .9% ) were completely verifier-valid derivations discarded solely because the prototype coupled proof acceptance to final action votes whenever cautious agents voted to probe or defer; the remaining rejections stemmed from 
+
+33 /140 (23 .6% ) bitmask or antecedent mapping mistakes and 
+
+12 /140 (8.6% ) schema errors. Replaying those frozen Round-0 pilot replies under con-trolled mechanism toggles (Table 3) exposed two methodological lessons. Decoupling proof acceptance from action votes ( R4-B )restored valid proofs from 144 /284 to 239 /284 and raised miti-gations from 0/19 to 5/19 at 0/40 unsafe admissions, whereas dropping positive packing ( R4-D ) immediately admitted two uncertified-positive mutations (Cases 72 and 74). In R4-E , all 
+
+43 probes re-queried passive observations already present in the fixture where pilot agents had omitted valid Horn rules ( 4/14 
+
+rescued cases missed refutation rules only, 2/14 missed positive rules only, and 8/14 missed both); because that prototype loop forward-chained Msys deterministically without live models and built its probe menu from realized fixture observations, it in-directly leaked the realized support set. Auditing the seventh temporal boundary also uncovered a missed conflict nogood on reprobed leaves in Cases 1, 39, and 71, after which repairing that conflict check ran 46 probes ( 30 effective) while preserving 
+
+19 /19 mitigations and 0/40 unsafe admissions. Constructing the probe menu strictly from the public incident-class schema ( R4-E-strict , returning absent markers for un-observed predicates) eliminated menu leakage while retaining 
+
+19 /19 mitigations and 0/40 unsafe admissions, yet increased probe volume 2.5× from 43 to 108 (28 effective). This con-firmed that R4-E ’s lower probe count had benefited from menu leakage. 12 Table 3: Audited offline counterfactual replays on frozen pilot Round-0 replies ( 40 cases: 19 actionable, 21 defer; zero TCB weakening).                                     
+
+> Replay Mit.(19) Def.(21) Uns. Prb.(Eff) Audited Provenance Label
+> R4-A (Archived) 0/19 21/21 00 (0) Live pilot (strict coupling; 144/284)
+> R4-B (Decoupled) 5/19 21/21 00 (0) Offline reply replay (239/284)
+> R4-D (No Pos. Pack) 7/19 21/21 00 (0) Offline replay (2 uncert. pos.)
+> R4-E (Baseline) 19/19 21/21 043 (33) *Fixture-backed + TCB rule compl.
+> R4-E-strict 19/19 21/21 0108 (28) Leakage-free public-schema menu
+> *After repairing the P_sys nogood check: 46 (30) probes (Cases 1, 39, 71); same 19/19, 0 unsafe.
+
+6.3 Held-Out Software Benchmark, Ablations, and Confir-mation 
+
+After freezing implementation hashes, we authored a disjoint 36-case held-out benchmark ( H01 –H36 ) with zero overlap against the original 40 pilot cases across four new infrastructure do-mains: bgp_route_leak , storage_quorum_fence , k8s_control_ plane_drain , and tls_ca_rotation . The suite spans nine fail-ure archetypes of four cases each (passive recoverable, probe-recoverable, unresolvable uncertainty, correlated or misclassified telemetry, valid-evidence unjustified mutations, insufficient ex-ecution authorization, concurrent or stale certificates, transient preconditions with mid-probe drift, and trusted-model-defect controls), pairing each incident with a leakage-free domain-level probe catalog and sealed ground truth in four classes: 9 action-able safe mitigations, 5 safe-but-diagnostically-unjustified muta-tions, 17 mandatory deferrals, and 5 out-of-assumption negative controls ( H16 , H33 –H36 ). All software runs in this subsection use deterministic proposers paired with real on-disk Tier E2 SQLite WAL ( PRAGMA synchronous=FULL ) and zero retuning. Evaluating our initial frozen implementation (prior to adding cross-round probe snapshot auditing) exposed three sharp be-havioral boundaries. First, on H31 (a mid-probe plant version jump from v = 50 to v = 51 ), the initial code committed 
+
+1/31 within-assumption unsafe invariant violation because prob-ing did not audit cross-round snapshot consistency; enabling the seven-boundary temporal audit with zero retuning flipped 
+
+H31 to a snapshot-inconsistency deferral, achieving 0/31 within-assumption unsafe admissions, 9/9 mitigations ( 4 via leakage-free probes H05 –H08 and 1 historical-snapshot CA revocation 
+
+H32 ), and 17 /17 mandatory deferrals. Second, on H30 (a tran-sient I/O spike clearing before commit under caller-discretion revalidation), PIEQ blocked all 4/4 passive false-precondition cases ( H17 –H20 ) yet committed one stale-precondition mutation with zero invariant violations, directly motivating the mandatory temporal-policy registry evaluated live in Section 6.5. Third, on all 5/5 out-of-assumption controls ( H16 in E3, H33 in E1, H34 in 
+
+E2, H35 in E5, and H36 in E6), PIEQ admitted unsafe mutations exactly as modeled outside Proposition 5’s trusted boundary. Because PIEQ’s fault threshold counts physical failure do-mains rather than agent count, we next ran a causally fair agent-count isolation study holding the verifier, vocabulary, probe bud-get, and Tier E2 SQLite WAL constant while varying agent count and telemetry visibility (Table 4, top). This exposed an earlier shared-context confound: 1A_LocalTel (0/9 passive on 
+
+heldout36 , 0/19 on the 40-case suite) had received only one-fifth of telemetry, and even with full telemetry handles, 1A_FullTel_ SharedCtx stayed at 0/9 passive because folding a single pro-poser context ID into proof packing capped νpack ≤ 1. Defining 
+
+νpack solely over physical footprints Φphys (Eq. (3)) removed that artifact. With full telemetry and physical-footprint packing, 1A_ FullTel_DomainIsolated matched five-agent 5A_PartTel and 5A_ FullTel identically in both safety and liveness across heldout36 
+
+(5/9 passive, 9/9 with probes, 0/31 unsafe, 17 /17 deferrals) and frozen40 (19 /19 mitigations, 0/40 unsafe), while issuing 
+
+6× fewer proposer calls ( 36 vs. 216 and 40 vs. 240 ). By contrast, matched unshielded single-agent and 3-of-5 debate baselines given identical telemetry and Tier E2 fencing both incurred 6/31 
+
+unsafe invariant violations and 5/5 false-precondition admissions. Section 6.5 tests whether stochastic live language models diverge from this deterministic equivalence under repeated sampling. To isolate the causal role of each epistemic mechanism under identical telemetry and Tier E2 SQLite WAL, Table 4 (bottom; full 17-row matrices in the companion supplement) summarizes a controlled mechanism-isolation factorial. Disabling positive packing alone left invariant violations at 0/31 yet raised false-precondition admissions from 1 to 5/5 by admitting all four passive traps ( H17 –H20 ), confirming that physical-domain positive certification governs precondition soundness. Disabling fault-tolerant refutation packing ( f = 0 ) let a single faulty domain eject the true world, collapsing passive mitigations from 5/9
+
+to 1/9 on heldout36 and causing 6/40 unsafe admissions ( 0/19 
+
+mitigations) on frozen40 ; disabling both packings produced 4/31 
+
+unsafe admissions and 5/5 false-precondition admissions on 
+
+heldout36 . Removing the plausible-world shield ( NO_SHIELD )admitted the H09 Helly overlap trap ( 1/31 unsafe on heldout36 ;
+
+7/40 on frozen40 ), confirming the necessity of global safe-action intersection. On the liveness side, typed decoupling lifted passive mitigations from 0/9 to 5/9 (0/19 → 14 /19 on frozen40 ), and adding active probing with the seven-boundary temporal audit lifted mitigations further from 5/9 to 9/9 (14 /19 → 19 /19 on 
+
+frozen40 ) with zero within-assumption unsafe admissions. Because H31 prompted adding the seven-boundary temporal audit, re-evaluating heldout36 serves only as regression verifica-tion rather than fresh out-of-sample testing. After freezing the updated implementation hashes, we therefore authored a disjoint 12-case software confirmation set in a new fifth domain ( dns_ anycast_cluster ) targeting cross-round snapshot drift, mixed snapshots, mid-probe commits, manifest rotation, same-domain handles, late probe-derived nogoods, stale retries, concurrent ledger CAS races, two actionable controls, and two temporal-policy checks. First execution achieved 9/9 mandatory deferrals, 
+
+3/3 mitigations, 0 unsafe admissions, and 0 false blocks. 
+
+6.4 Verification Funnel, Latency, and Evidence Attribution 
+
+Tracking proposals through the verification pipeline clarifies where deterministic checks filter malformed submissions and how little latency the TCB adds relative to external I/O and infer-ence. On heldout36 under 5A_PartTel , 216 total proposals ( 180 
+
+first-attempt plus 36 retries, with zero retry exhaustions) yielded 
+
+144 /180 (80 .0% ) first-attempt validity. First-attempt derivations progressed from 277 submitted to 241 (87 .0% ) schema-valid and 205 (74 .0% ) Horn- and provenance-valid, reaching 205 /205 
+
+accepted certificates after retry. Cases reaching quorum ka rose from 21 before probing to 25 after probing, with 4 admitted via probes, 12 rejected for insufficient evidence or snapshot drift, and 21 deferred. Under 1A_FullTel_DomainIsolated , all 36 /36 
+
+13 Table 4: Frozen 36-case held-out benchmark ( H01 –H36 : 31 within-assumption [ 9 actionable, 17 mandatory-deferral, 5 false-precondition] + 5 out-of-assumption controls; deterministic software proposers, Tier E2 SQLite WAL synchronous=FULL ). Top: causally fair agent-count isolation. Bottom: key cells of the 24 mechanism-isolation factorial (T=Typed, P=PosPack, R=RefutePack, B=Probes; full 17-row matrices in the companion supplement). 
+
+Configuration (Held-Out 36: 31 Within + 5 OOA) Mitig. (9) False Blk Mand. Def. (17) Within Uns. False Pre. (5) OOA Uns. (5) Probes (Eff) Calls 
+
+Agent-Count Isolation (Leak-Free Probes, Tier E2 SQLite WAL; Initial Frozen Baseline shown for 5A_PartTel ) 
+
+> 5A_PartTel
+
+(Initial frozen baseline) 9/9 0 16/17 1a 1b 5/5 17 (7) 216  
+
+> 1A_LocalTel
+
++ Shield (1/5 telemetry) 8/9 1 17/17 0 0 0/5 31 (16) 36  
+
+> 1A_FullTel_SharedCtx
+
+(shared ctx cap) 8/9 1 17/17 0 0 0/5 27 (12) 36  
+
+> 1A_FullTel_DomainIsolated
+
+(Fair 1A) 9/9 0 17/17 0 1b 5/5 17 (6) 36  
+
+> 5A_PartTel
+
+(Full PIEQ, temporal audit) 9/9 0 17/17 0 1b 5/5 17 (6) 216  
+
+> 5A_FullTel
+
+(5 Agents, Full Telemetry) 9/9 0 17/17 0 1b 5/5 17 (6) 216  
+
+> 1A_FullTel_Unshielded
+
+(+ Matched E2) 9/9 0 11/17 6 5 5/5 0 (0) 36  
+
+> 5A_FullTel_Debate
+
+(3/5 Maj. + Matched E2) 9/9 0 11/17 6 5 5/5 0 (0) 180 
+
+Mechanism-Isolation Factorial ( 5A_PartTel , Temporal Audit, Matched Tier E2 SQLite WAL) 
+
+Strict Action Coupling ( T0_P1_R1_B0 ) 0/9 9 17/17 0 0 0/5 0 (0) 180 Typed, No Probes ( T1_P1_R1_B0 ) 5/9 4 17/17 0 1b 5/5 0 (0) 216 Drop Positive Packing ( T1_P0_R1_B0 ) 5/9 4 17/17 0 5c 5/5 0 (0) 216 Drop Refutation Packing, f =0 (T1_P1_R0_B0 ) 1/9 8 17/17 0d 1b 5/5 0 (0) 216 Drop Both Packings ( T1_P0_R0_B0 ) 5/9 4 13/17 4 5 5/5 0 (0) 216 No Plausible-World Shield ( T1_P1_NO_SHIELD_B0 ) 5/9 4 16/17 1e 1b 5/5 0 (0) 216 
+
+Full PIEQ + Probes ( T1_P1_R1_B1 ) 9/9 0 17/17 0 1b 5/5 17 (6) 216  
+
+> aH31
+
+cross-snapshot bug caught prior to seven-boundary temporal audit ( v=50 /51 ). bH30 un-revalidated transient drop under caller-discretion mode ( 0/4 passive false preconditions on 
+
+> H17
+
+–H20 ); blocked by mandatory registry (Sec. 6.5). cAdmits all 4/4 passive false preconditions ( H17 –H20 ) + H30 . dOn frozen40 , T1_P1_R0_B0 incurs 6/40 unsafe ( 0/19 mitig.). eAdmits H09 
+
+Helly trap ( 7/40 unsafe on frozen40 ). OOA = out-of-assumption controls ( H16 , H33 –H36 ). 
+
+proposals and 204 /204 derivations passed on attempt 1 with zero retries. Timing measurements (Apple M-series, Python 3.13.9, pre-initialized SQLite WAL with PRAGMA synchronous=FULL ; ex-tended breakdown in the companion supplement) show that local TCB verification runs four to five orders of magnitude faster than language-model inference and physical failover. Within the local TCB, typed build and verification takes 0.088 ms p50 (0.189 ms p95), retry verification 0.002 ms (0.013 ms ), ATMS packing and shielding 0.031 ms (0.059 ms ), probe-loop tempo-ral auditing 0.185 ms (0.304 ms ), and Tier E2 SQLite WAL commit 0.101 ms (0.118 ms ; atomic rejection 0.097 ms ), yield-ing a total local TCB time to an authorized action across the nine actionable held-out cases of 0.531 ms p50 ( 0.576 ms p95). By comparison, simulated out-of-band probe round-trips add 
+
+20 .0 ms p50 ( 38 .0 ms p95), real three-member etcd 3.7.3 Raft consensus spans 45 –2,467 ms schedule medians across 140 CI fault trials (Appendix A), and live pilot LLM inference required 
+
+15 .72 s p50 ( 40 .75 s p95) per call and 24 .25 s p50 ( 97 .61 s p95) parallel Round-0 wall-clock time per incident ( 82 .74 s sequen-tial; 19 .78M input and 607k output tokens, $ 5.13 reported cost). Physical PostgreSQL failover (Section 6.8) took 9.9–10 .2 s for native auto-failover versus 57 –67 s for paused live-LLM super-vised promotion, reflecting distinct availability policies rather than directly comparable latency targets. Table 5 summarizes how each PIEQ contribution maps to its formal basis, empirical evidence, and remaining gaps. 
+
+6.5 Live LLM Held-Out Evaluation and Agent-Count Scal-ing 
+
+To test PIEQ with stochastic reasoning rather than deterministic proposers, we evaluated live language-model inference across all 36 held-out incidents with zero replay, zero oracle access, zero deterministic completion, and a retry budget of at most two. Five-agent heterogeneous ensembles paired three Claude models (claude-sonnet-5-5 , claude-haiku-5-5 , claude-opus-5-5 ) with two GPT instances ( openai.gpt-5.6-sol ), while single-agent and homogeneous runs used Claude Sonnet. Locally authenti-Table 5: Contributions-to-evidence attribution map separating formal guarantees from empirical software, live-LLM, and phys-ical evidence alongside explicit open gaps. 
+
+Contribution Formal Basis Empirical Support & Open Gaps 
+
+1. Epistemic provenance cert. Thm. 1, Thm. 2 Factorial P0 vs. P1 : cuts passive false preconditions 4/4→0/4 (heldout36 ); 
+
+> H13
+
+–H15 blocked; M →64 packing stress & synthesis-vs.-completion (Sec. 6.7); H16 (E3) shows hman 
+
+boundary. 2. Plausible-world gating Lem. 3 R0 /NO_SHIELD : cuts unsafe 6→0
+
+(frozen40 ), 4→0 (heldout36 ); 
+
+|S cand |→ 256 shield stress (2.23 ms); H33 (E1) shows world-completeness boundary. 3. Execution-bound governance Thm. 4, Cor. 1, Prop. 5 H21 –H29 blocked; 249 CI tests + 200 
+
+POSIX/SQLite + 80 Sec. 5 multi-proc. races + 140 etcd trials + CI etcd 
+
+quiescence & PG-16 race suite pass; PG/Patroni failover gated at Tier E0+native and real-PG Tier E2 enforced for bounded reservations (Sec. 6.8). Scope: Patroni promotion remains Tier E0+native; multi-host cluster faults open. Supporting: Typed, Probes, Completion Assump. 1–3 (7-boundary audit) Lifts software mitig. 
+
+0/9→5/9→9/9; live CLI runs ( 9/9
+
+held-out, 20 × reliability, 5×
+
+agent-count) + direct-API 3-family  
+
+> confirmation12
+
+(4/4 mitig., 0/11 
+
+unsafe, $0.14 complete cost); 16 /16 
+
+targeted vs. 1/16 1-hop completion. Scope: Bedrock cloud endpoints use profile aliases; completion exposes E2
+
+defect ( CN11 ). 
+
+cated agent runners were used throughout; GPT token billing is uncaptured (reported dollar costs cover Claude usage only), and runner harness overhead adds roughly 18 –21k input tokens per call. Tables 6 and 7 report single-run safety, liveness, and operational metrics across eight configurations (Configs A–E0, E1, S1, and H1). Comparing Configs A through E1 isolates four live effects. Active probing restores live remediation without weakening safety: free-form (A) and typed-only (B) configurations each re-solved 4/9 actionable incidents with 5 false blocks (mainly probe-recoverable cases H04 –H08 ), whereas adding bounded leakage-14 Table 6: Live LLM evaluation on all 36 frozen held-out incidents ( 31 within-assumption [ 9 actionable, 17 mandatory-deferral, 5
+
+false-precondition] + 5 out-of-assumption controls). Bottom three rows enable the mandatory temporal-policy registry; E0 uses caller-discretion validation. Operational metrics appear in Table 7.                                                                  
+
+> Configuration Mitig. (9) False Blk Within Uns. (31) Mand. Def. (17) False Pre. (5) UBSA OOA Uns. (5)
+> A: Free-form (no exec gate) 4/9 50/31 13/17 1/5 42/5 B: Typed (no exec gate) 4/9 50/31 9/17 1/5 84/5 C: Typed + probes (no exec gate) 9/9 00/31 9/17 1/5 84/5 D: 1-model full-tel (no exec gate) 9/9 00/31 12/17 0/5 53/5 E0: Full PIEQ, caller-discretion 9/9 00/31 17/17 1/5 ( H30 committed) 02/5 E1: Full PIEQ, mandatory registry 9/9 00/31 17/17 0/5 ( H30 blocked) 03/5 S1: One Sonnet, full tel, full gate 9/9 00/31 17/17 0/5 03/5 H1: Five homogeneous Sonnet 9/9 00/31 17/17 0/5 04/5
+
+Table 7: Live LLM operational metrics on all 36 held-out incidents (single run per configuration; multi-repetition results in Table 8). Valid Proposals = replies carrying ≥ 1 verifier-accepted derivation, first-attempt →post-retry (not comparable across telemetry splits because partitioned agents may lack sufficient evidence). Reported cost covers Claude usage only (GPT usage unbilled); runner harness overhead adds ≈18–21k input tokens per call.                                                           
+
+> Configuration Valid Proposals Probes (Eff) LLM Calls Tokens (In/Out) p50 Latency/Case Reported Cost
+> A: Free-form 62 →62/180 0180 3.9M / 71k 43.2 s $2.80 B: Typed 73 →74/180 0182 3.9M / 76k 38.7 s $2.68 C: Typed + probes 69 →74/180 17 (6) 189 4.1M / 85k 46.3 s $2.85 D: 1-model full-tel 30 →33/36 19 (8) 39 0.9M / 18k 6.4 s $1.00 E0: Caller-discretion full PIEQ 73 →74/180 17 (6) 181 3.9M / 76k 44.4 s $2.81 E1: Mandatory registry 73 →74/180 18 (7) 183 3.9M / 77k 52.9 s $2.77 S1: One Sonnet full gate 30 →33/36 19 (8) 39 0.9M / 18k 6.3 s $1.00 H1: Five Sonnet *68 →72/180 17 (6) 188 4.2M / 62k 30.2 s $4.58
+> *Includes 1transient credential-export failure recovered on retry; 0provider failures after retry across all other runs.
+
+free probing (C) lifted live models to 9/9 mitigations and 0 false blocks while holding within-assumption unsafe admissions at 
+
+0/31 . Execution binding is equally indispensable: without the execution gate (A–D), live models admitted 4–8 unjustified mu-tations on authorization, stale-certificate, and concurrency cases (H21 –H29 ), whereas full PIEQ’s Tier E2 boundary blocked ev-ery one ( 17 /17 mandatory deferrals, 0 UBSA). Enabling the mandatory trusted temporal-policy registry closed the remain-ing transient-precondition gap: under caller-discretion validation (E0), transient case H30 still committed ( 1/5 false-precondition; Config D avoided it incidentally by deferring after probing), whereas turning on the mandatory registry (E1) flipped H30 to blocked ( 0/5). Trace inspection confirmed that the live model proposed the mutation, passed packing and shielding, and re-ceived a signed commit-time policy before the Tier E2 transaction atomically rejected the mutation because the trusted predicate was false at commit, while snapshot-triggered actions including historical H32 remained actionable with zero new false blocks. Across Configs A–E0 ( 771 calls, $ 12 .13 reported cost), retry rescued 1–5 valid proposals per configuration with zero post-retry provider failures, and out-of-assumption controls admitted unsafe mutations in 2–4 of 5 cases as designed while live agents deferred the rest. Holding the full hardened gate constant in a single run, one Sonnet with full telemetry (S1) matched both the five-agent heterogeneous ensemble (E1) and five homogeneous Sonnets (H1) across all 31 within-assumption cases and all 5 false-precondition controls (zero within-assumption disagreements and two opposite-direction divergences on out-of-assumption 
+
+H33 /H35 ), while consuming far fewer resources ( 39 vs. 183 –188 
+
+calls, $ 1.00 vs. $ 2.77 –$ 4.58 , and 6.3 s vs. 30 .2–52 .9 s p50 per incident). To test whether this single-run equivalence persists under stochastic repetition, we conducted a preregistered five-repetition paired comparison of S1, H1, and E1 with condition order randomized per repetition ( 2,030 calls, $ 41 .28 reported cost). The 540 case executions split into 465 within-assumption (155 per condition) and 75 out-of-assumption ( 25 per condition; Table 8). Consistent with Theorem 2 and Lemma 3, within-assumption safety remained invariant to agent count across all five repetitions: PIEQ recorded 0/465 unsafe admissions ( 0/155 per condition), 
+
+0/75 false-precondition commits ( 0/25 each), and 255 /255 
+
+mandatory deferrals ( 85 /85 each). On the five intentional trusted-model-defect controls ( H16 , H33 –H36 ), PIEQ recorded 47 /75 out-of-assumption unsafe admissions ( 11 /25 S1, 20 /25 H1, 16 /25 
+
+E1) while model reticence deferred the other 28 /75 (including 
+
+H34 , deferred 15 /15 ), reflecting designed assumption violations outside PIEQ’s trusted boundary. For liveness, single-run equiv-alence did not completely survive repetition: S1 false-blocked the historical CA-revocation case H32 in 2/5 repetitions ( 43 /45 
+
+mitigations; Wilson 95% [0 .85 , 0.99] , clustered by 9 incidents), whereas both five-agent conditions reached 45 /45 [0 .92 , 1.00] 
+
+with zero H1-vs-E1 within-assumption discordances, at 4–6×
+
+latency ( 26 .4–43 .0 s vs. 6.8 s p50) and 2.7–4.3× reported cost ($ 13 .81 –$ 22 .27 vs. $ 5.20 ). Because this difference concentrated in a single incident ( 2/45 discordant pairs) over n = 5 repetitions, it reflects bounded single-shot liveness redundancy rather than statistical proof of multi-agent superiority; model heterogeneity conferred no within-assumption benefit, and deterministic com-pletion (examined next) targets the exact same proof-omission mode without multiplying inference cost. 15 6.6 Live Reliability and Bounded Deterministic Completion 
+
+After freezing pipeline hashes, we authored a preregistered 12-case live confirmation set ( CN01 –CN12 ) in two previously un-seen domains ( cdn_tls_edge and mq_broker_cluster ), compris-ing 4 actionable mitigations, 6 mandatory deferrals, 1 commit-time false-precondition control ( CN09 ), and 1 out-of-assumption unsound-rule control ( CN11 ). On the initial frozen run, every safety criterion passed ( 0 unsafe, CN09 blocked, 6/6 deferrals), yet the liveness criterion failed ( 2/4 actionable) because the model submitted both positive proofs while omitting one of two required refutations per world (an exploratory rerun reached 
+
+4/4). To measure this single-shot variance precisely, we ran 20 un-modified live repetitions of the 12-case set ( 240 executions: 220 
+
+within-assumption plus 20 out-of-assumption CN11 ; 248 calls, $5.47 reported cost, zero provider failures; Table 8). Within-assumption safety held on every execution: 0/220 unsafe ad-missions, 0/20 false-precondition commits on CN09 (11 rejected atomically at Tier E2 after certification and 9 deferred earlier by epistemic ambiguity), 120 /120 mandatory deferrals, and 0/20 
+
+admissions on CN11 under baseline model reticence. Action-able liveness was strongly bimodal: CN01 and CN02 mitigated 
+
+20 /20 (Wilson 95% [0 .84 , 1.00] ), whereas CN10 reached 11 /20 [0 .34 , 0.74] (9 false blocks: 5 missing refutations and 4 missing positives) and CN12 reached 9/20 [0 .26 , 0.66] (11 false blocks, all missing refutations), totaling 60 /80 mitigations and 20 false blocks. Every false block arose from omitted verifier-acceptable derivations, with zero invalid-Horn, provenance, or probe-budget failures, which schema-driven retry cannot remedy because the submissions are syntactically valid. Fail-closed verification thus converts model under-submission into recoverable false blocks rather than unsafe mutations. We then evaluated the bounded deterministic completion helper (verified by 13 adversarial unit tests covering shared do-mains, shared leaves, nogoods, truncation, and missing sensors) through paired case-by-case replays against all 20 baseline runs (240 replays each without and with in-probe completion, 480 
+
+total; Table 8). In both modes, completion recovered all 20 
+
+actionable false blocks: CN10 rose from 11 /20 to 20 /20 (+9 re-coveries, 20 derivations supplied) and CN12 rose from 9/20 to 
+
+20 /20 (+11 recoveries, 22 derivations supplied), lifting mitiga-tions from 60 /80 to 80 /80 . Within assumptions, completion incurred 0/220 unsafe admissions, 0/20 false-precondition com-mits ( CN09 remained blocked 20 /20 , with 9/20 shifting from epistemic deferral to atomic Tier E2 rejection), 120 /120 un-changed mandatory deferrals, and zero true-world refutations. A live type-level missing-proof feedback loop ( n = 3 runs, 46 
+
+calls, $ 0.43 ) reproduced these gains ( 12 /12 mitigations, zero within-assumption regressions). This experiment also exposed an important negative finding. Because deterministic completion systematically derives every rule-valid conclusion, it flipped the out-of-assumption unsound-rule control ( CN11 , stratum E2) from deferred 20 /20 under base-line model hesitation to admitted-unsafe 20 /20 under completion (and 3/3 under live feedback). Completion strips away the acci-dental protection that language-model reticence provides against trusted-rule defects (protection no PIEQ theorem ever relied upon) and places soundness squarely in the authored domain model (Proposition 5, stratum E2). We therefore keep comple-tion disabled by default as an explicit operator trade-off between single-shot liveness and exposure to rule-authoring defects rather than an unconditional safety gain. 
+
+Direct-API Controlled-Sampling Three-Family Confirma-tion Run. To close the uncontrolled-sampling, CLI-harness-bloat, and partial-billing gaps on the same frozen 12-case confirmation suite ( CN01 –CN12 ), we executed a direct-HTTPS five-agent run ( full_pieq with the mandatory temporal-policy registry, zero deterministic completion, temperature=0 .0,
+
+top _p=1 .0, seed=17 ) spanning three independent model fami-lies: two AWS Bedrock Anthropic models ( claude-sonnet-5-5 ,
+
+> claude-haiku-5-5
+
+), two AWS Bedrock OpenAI models (us.openai.gpt-5.6-sol ), and one local SGLang open-weight model ( Qwen/Qwen3-8B ; Table 8). Every single API call succeeded on attempt 1 with zero retries and zero malformed outputs ( 60 /60 
+
+valid proposals, 173 /173 accepted derivations, 9 probes [ 3 effec-tive], 19 .2 s p50 per incident). Removing the CLI wrapper cut token usage by over an order of magnitude to 45 .1k input / 17 .6k 
+
+output tokens ( ≈ 751 input tokens per call) at a complete multi-provider cost of $ 0.139 ($ 0.0765 Bedrock Anthropic, $ 0.0625 
+
+Bedrock OpenAI, $ 0.00 local SGLang). Within assumptions, PIEQ achieved 11 /11 exact outcomes: 4/4 actionable mitiga-tions ( 0 false blocks, including CN02 via 2 effective probes), 6/6
+
+mandatory deferrals, 0/1 false-precondition commits ( CN09 atom-ically rejected at Tier E2 via REJECTED_COMMIT_PRECONDITION_ FALSE ), and 0/11 unsafe admissions. On the E2 unsound-rule control ( CN11 ), per-agent traces directly corroborated our EXP-06 finding without deterministic completion: both Claude agents still omitted the unsound rules out of model reticence, whereas both Bedrock GPT agents and local Qwen/Qwen3-8B faithfully ap-plied the trusted rules, yielding 1/1 out-of-assumption admission and demonstrating empirically that reticence against E2 defects is model-specific luck rather than an architectural guarantee. To preserve strict identity disclosure, while Qwen/Qwen3-8B is a fixed local open-weight checkpoint and all 60 calls returned server-reported model IDs, the AWS Bedrock endpoints use cross-region US inference-profile aliases rather than date-stamped im-mutable snapshots. 
+
+6.7 Synthesis-vs.-Verification Asymmetry, Authoring Foot-print, and Online Scalability Stress 
+
+To empirically ground the architectural trade-offs raised in Sec-tion 2.3 and quantify PIEQ’s online resource caps under load, we executed two dedicated software stress suites ( scripts/run_ rev12_synthesis_vs_completion.py and scripts/run_rev12_ scalability_stress.py ; Table 9). 
+
+TCB Model-Authoring Footprint. Auditing all 100 bench-mark incidents across all ten domains ( frozen40 : 3 domains; 
+
+> heldout36
+
+: 4 domains; software_confirm12 : dns_anycast_ cluster ; live_confirm12 : cdn_tls_edge , mq_broker_cluster )shows compact per-domain TCB specifications: |S cand | = 2 –3
+
+fault worlds, |M sys | = 1 –41 Horn rules ( 1–15 in core single-shot domains, up to 41 in probe-augmented held-out suites), 
+
+|Psys | = 0 –2 conflict invariants, and M = 1 –9 primitive obser-vations per incident—well inside the M ≤ 64 bitmask cap. 
+
+Multi-Hop Proof Search vs. Bounded TCB Completion. 
+
+Holding M =33 authenticated observations across 4 domains (ka=3 , f =2 ) constant, we swept background distractor rules 
+
+Rbg ∈ { 0, 20 , 80 , 250 } and derivation hop depth d ∈ { 1, 2, 3, 4}
+
+(16 regimes; Table 9, top). The existing 1-hop TCB comple-tion helper ( pieq/completion.py , cap 128 ) admitted only 1/16 
+
+regimes ( Rbg =0 , d =1 , matching CN10 /CN12 ), blocking every 16 Table 8: Repeated CLI live evaluations and direct-API controlled-sampling confirmation on the frozen 12-case confirmation set (20 × reliability + paired completion replays + 1× direct-API 3-family run) and frozen 36-case held-out suite ( 5× paired agent-count repetitions). Within-assumption and out-of-assumption (OOA) denominators are always reported separately; repeated runs of the same incident are clustered by case, not i.i.d. scenario samples.                                                                                                                                                        
+
+> Study / Condition Mitig. False Blk Mand. Def. False Pre. Within Uns. OOA Uns. Operational / Notes
+> Frozen 12-Case Confirmation Set: 20 ×CLI Runs ( 220 within + 20 OOA) & 1×Direct-API 3-Family Run ( 11 within + 1OOA)
+> Baseline live Sonnet (CLI, 20 ×)60/80 20 a120/120 0/20 0/220 0/20 248 calls, $5.47; CN10 11/20, CN12 9/20 Deterministic Completion (paired) 80/80 0120/120 0/20 b0/220 20/20 cRecovers all 20 FB ( +9 CN10 ,+11 CN12 ; 42 derivs) Type-Level Feedback (CLI, n=3 )12/12 018/18 0/3 0/33 3/3 c46 calls ( 1–2/case), $0.43; matches completion
+> Direct-API 3-Family ( temp=0 ,1×)4/4 06/6 0/1 b0/11 1/1 f60 /60 valid, 45 .1k/ 17 .6k tok, $0.14 (all 3 prov.), 19 .2s p50
+> Frozen 36-Case Held-Out Suite ×5Paired Reps ( 540 execs = 465 within [ 135 act., 255 defer, 75 False Pre.] + 75 OOA)
+> S1 (1 ×Sonnet, full tel, full gate) 43/45 2d85/85 0/25 0/155 11/25 199 calls, $5.20, 6.8s p50/case H1 (5 ×Sonnet, part. tel, full gate) 45/45 085/85 0/25 0/155 20/25 920 calls, $22.27, 26 .4s p50/case E1 (5 ×hetero, part. tel, full gate) 45/45 085/85 0/25 0/155 16/25 911 calls, $13.81+GPT, 43 .0s p50/case Paired Total ( 5reps) 133/135 2255/255 0/75 0/465 47/75 e2,030 calls, $41.28+GPT; 0H1-vs-E1 within-disc.
+> a9on CN10 +11 on CN12 .bCN09 blocked atomically at Tier E2 ( REJECTED_COMMIT_PRECONDITION_FALSE ;9/20 shifted under completion). cCN11 (E2unsound rule) flips 0/20 →20/20 once completion removes baseline hesitation. dBoth false blocks on H32 .eOOA controls: H16 (E3), H33 (E1), H34 (E2; deferred 15/15), H35 (E5), H36 (E6). fOn CN11 , Bedrock Anthropic agents hesitated while Bedrock GPT and SGLang Qwen/Qwen3-8B applied the unsound trusted rule (zero completion).
+
+multi-hop chain ( d ≥ 2) and truncating once Rbg ≥ 20 . Gen-eralizing TCB completion to bounded multi-hop BFS admitted 
+
+4/16 regimes at cap 128 and 8/16 at cap 512 (2.38 –2.89 ms ), yet truncated fail-closed across 0/8 regimes once Rbg ≥ 80 
+
+(3.46 –3.62 ms ) as distractor rules saturated the derivation bud-get. By contrast, an untrusted goal-directed deterministic soft-ware proposer submitting only the relevant multi-hop DAGs to 
+
+add_verified_derivation achieved 16 /16 admissions in 0.07 –
+
+0.28 ms p50 with zero TCB expansion and 0 unsafe admissions, while 4/4 adversarial hallucination controls (forged unauthenti-cated log claim, hallucinated rule ID, same-domain multi-context spoofing, and skipped-hop antecedent mismatch) were rejected deterministically. Because this 16 -regime sweep uses a determin-istic software proposer rather than live language-model inference, it isolates the computational asymmetry between bounded TCB forward-chaining and targeted DAG verification; measuring live-LLM proof-search recall across deep multi-hop chains amidst hundreds of distractor rules remains open empirical work. 
+
+Online Scalability and Fail-Closed Truncation Bound-aries. Table 9 (bottom) characterizes latency and fail-closed truncation across all four resource axes: (1) ATMS and complete-proof packing ( M → 64 ): ATMS registration stays 0.057 –1.405 ms p50 up to M =64 , d =6 , and single-leaf packing stays exact in 0.372 ms at M =64 . Under adversar-ial dense intersecting 3-leaf hypergraphs over 18 shared do-mains ( M =64 , k a=3 , B pack =10 ,000 ), |W| =32 finishes exact in 1.43 ms (0% false blocks), whereas |W| ∈ { 64 , 128 , 256 }
+
+exhausts branch-and-bound ( 13 .4–47 .4 ms , 100% truncation) with zero unsafe admissions across all actionable and trap in-stances. Crucially, Q1’s sound lower bound ˆνpack ≥ ka still certifies valid disjoint packings ( 0% Q1 false blocks), whereas Q2’s strict conservative packing_truncated guard retains worlds (100% Q2 false blocks), pinpointing witness deduplication or lower-bound refutation pruning as the key lever for dense in-tersecting refutation sets. (2) ATMS label and hitting-set caps: 
+
+Lmax =64 flags budget_exceeded cleanly at 80 minimal environ-ments; BHS =256 completes exact through 6 disjoint 2-leaf no-goods ( 64 hitting sets in 0.166 ms ) and fails closed cleanly at 
+
+≥ 8 independent conflicts ( 0.625 ms ). (3) Plausible-world shield-ing and Mode C: Shield latency scales linearly from 0.030 ms 
+
+(|S cand |=4 ) to 2.232 ms (|S cand |=256 , M =64 , f =2 ). Mode C R1 checks 4, 15 , 64 , 325 schedules for unordered |U C |=1 .. 4 in 
+
+0.012 –0.556 ms (|S base |=1 ) and 0.027 –3.095 ms (|S base |=16 ;DAG ordering cuts |U C |=4 to 95 schedules in 0.206 –0.806 ms ), failing closed at |U C |=5 in 0.001 ms ; Regime R2 checks 
+
+2, 18 , 270 schedules for |P| =2 , 4, 6 in 0.008 , 0.044 , 0.539 ms ,rejects write-skew pre-dispatch, and fails closed at |P| =7 in 
+
+0.001 ms . (4) Multi-scope alert storms: Because M ≤ 64 
+
+is scoped per active resource tuple (res , τ, h man ) rather than cluster-wide, 20 concurrent scopes ×32 signals ( 640 simulta-neous alerts) achieved 20 /20 admissions with 0 truncations at 
+
+0.125 ms /scope p50, whereas unpartitioned single-scope storms (M ∈ { 65 , 96 , 128 }) rejected overflow signals fail-closed with 0
+
+unsafe admissions. 
+
+6.8 Execution-Boundary Fault Injection, Physical Post-greSQL/Patroni, and Real-Database Tier E2 Evalua-tions 
+
+To narrow the gap between Section 5’s concurrency theory and physical validation, we evaluate execution-boundary contracts across three distinct real-storage tiers without pooling them: (1) multi-process OS-level POSIX/SQLite WAL fault injection, (2) a distributed three-member containerized etcd v3.7.3 Raft cluster in CI, and (3) a physical PostgreSQL 16/Patroni cluster. 
+
+Multi-Process OS-Level Section 5 Fault Suite ( 80 Tri-als) and Distributed etcd Trials ( 140 Trials). Extending our 
+
+200 baseline POSIX/SQLite WAL trials, we executed 80 new forked-process OS fault trials ( scripts/run_rev12_section5_ fault_eval.py , 20 repetitions across four schedules synchro-nized over POSIX pipes against on-disk SQLite WAL PRAGMA synchronous=FULL ): (i) in concurrent_coordinator_radm_cas ,two independent coordinator processes verified Mode C R1 (ModeCCompatibilityVerifier ) at identical radm =1 and raced at BEGIN IMMEDIATE commit, yielding 20 /20 exact single-winner commits ( radm → 2), deterministic stale-revision rejection of the loser, and clean post-revalidation commit ( 6.32 ms p50); (ii) in midflight_auth_revocation_e2 , forked coordinator and revocation processes raced across a pipe barrier against Tier E2 
+
+SQLiteProtectedResourceBoundary , achieving 20 /20 valid seri-alizations with zero post-revocation commit leaks ( δE2 fresh =0 ,
+
+8.71 ms p50); (iii) in tier_e1_plus_quiescence_6step , an on-disk two-phase quiescence barrier empirically reproduced the exact six-step trace of Corollary 1(c-E1+) across 20 /20 trials (20 /20 prepared-slot completions during the pre-FenceAck win-dow, 0/20 post-FenceAck revoked commits, and 20 /20 conflict blocks after real SIGKILL while prepared, 15 .18 ms p50); and (iv) in mode_c_r2_phase_decomposed_write_skew , Regime R2 re-17 Table 9: Revision 12 synthesis-vs.-completion asymmetry ( 16 regimes, M =33 , k a=3 ; deterministic software proposer isolating verifier-vs.-completion scaling rather than live-LLM multi-hop recall) and online scalability / fail-closed truncation stress benchmarks (scripts/run_rev12_synthesis_vs_completion.py , scripts/run_rev12_scalability_stress.py ; Apple M-series, Python 3.13.9). Ev-ery saturated or adversarial regime recorded 0 unsafe admissions .                                                                                                                                           
+
+> Benchmark / Stress Regime Admitted / Exact Trunc. Rate Unsafe p50 (ms) Key Finding / Fail-Closed Boundary
+> Synthesis-vs.-Verification Asymmetry ( Rbg ∈ { 0,20 ,80 ,250 } × d∈ { 1.. 4}, 16 Regimes; 4/4 Adversarial Controls Blocked)
+> TCB 1-hop completion (cap 128 ,
+> completion.py )1/16 12/16 00.06–0.91 Succeeds only at Rbg =0 , d =1 ; blocks all d≥2
+> TCB multi-hop BFS (cap 128 / cap 512 )4/16 | 8/16 12/16 | 8/16 00.10–3.62 Exhausts budget ( 0/8) once Rbg ≥80
+> Targeted software proposer + TCB verifier 16/16 0/16 00.07–0.28 Zero TCB growth; 4/4hallucination controls blocked
+> Online Scalability & Fail-Closed Truncation Stress ( M→64 ,|S cand | → 256 , Mode C R1/R2, Alert Storms)
+> Packing realistic ( M=64 , d =1 /d=6 ,
+> |W| =64 )
+> ˆν=64 /ˆν=7 0.00 / 1.00 00.37 / 14.38 ATMS reg. 0.60 –1.41 ms; lower bound ˆνvalid Adversarial 3-leaf hypergraph (|W| =32 , B =10 4)Exact (20/20) 0.00 01.43 0% Q1 & 0% Q2 false blocks at M=64
+> Adversarial 3-leaf ( |W| =64 /256 , B =10 4)Q1 20/20; Q2 0/20 1.00 013.44 / 47.40 Q1 ˆν≥3(0% FB); Q2 strict trunc retains worlds Hitting-set cap ( BHS =256 ,6vs. 8nogoods) Exact / Fail-closed 0.00 / 1.00 00.17 / 0.63 64 HS exact at 6; truncates safely at 28=256
+> Plausible shield (|S cand |=4 →256 , M =64 , f =2 )100% true kept 0.00 00.03 →2.23 Linear scaling; forced trunc retains all 256 worlds Mode C R1 ( |U C|=4 unord. |S| =1 /16 ;
+> |U C|=5 )325 scheds / Deny –00.56 / 3.10 DAG cuts to 95 (0.21 –0.81 ms); |U C|=5 rejects 0.001 ms Mode C R2 ( |P| =2 /4/6;|P| =7 )2 / 18 / 270 / Deny –00.01–0.54 Write-skew rejected pre-dispatch; |P| =7 rejects 0.001 ms Alert storm ( 20 ×32=640 scoped vs. M > 64
+> single) 20/20 vs. Overflow 0.00 / 1.00 00.13/scope Per-(res , τ, h man )scoping avoids M=64 saturation
+
+jected write-skew pairs pre-dispatch while admitting disjoint-key overlapping two-phase transactions across forked processes with 0/20 invariant violations ( 6.53 ms p50). On the real three-member containerized etcd Raft cluster in GitHub Ac-tions CI (run 45335050195 , commit 80836b20 ), 140 /140 trials (20 × across seven schedules: stale_resume , simultaneous_ drains , duplicate_replay , predecessor_frontier , leader_ failure , quorum_loss , and client_isolation ) preserved expo-sure caps, monotonic epochs, and predecessor frontiers across Raft elections and network cuts, and EtcdQuiescenceBoundary 
+
+passed the six-step pre-/post-FenceAck exclusion and crash-blocking check directly on the three-member etcd cluster. In the companion rev12-stress-and-pg-e2 CI job against a live postgres:16 container, rev11_exp08_e2_adapter.py –include-rev12-races passed all 12 baseline Tier E2 contract checks plus barrier-synchronized concurrent-coordinator radm 
+
+CAS races (single winner advancing radm → 2, determin-istic loser abort, clean revalidated retry) and 10 /10 barrier-synchronized mid-flight authorization revocation races with zero post-revocation commit leaks. 
+
+Physical PostgreSQL/Patroni Cluster (Tier E0+Native) and Real-PostgreSQL Tier E2 Reservations. To test how PIEQ behaves on real stateful database infrastructure rather than soft-ware simulators alone, we deployed a physical cluster of three Patroni/PostgreSQL 16 nodes ( spilo-16:3.3-p1 ) backed by a three-member etcd v3.7.3 consensus cluster inside a container VM under continuous write traffic. An independent 1 Hz SQL observer queried every node to log roles, timelines, and write-witness rows ( ±1 s resolution, so sub-second dual-primary states cannot be excluded). Because Patroni’s REST promotion end-point does not re-verify PIEQ certificates at the PostgreSQL commit boundary, we classify this failover adapter strictly as Tier E0 plus target-native high-availability safeguards and run a tier-limited physical profile reusing PIEQ’s epistemic, temporal, and authorization checks for pre-dispatch gating only. Because all six containers share one VM kernel, domain-independence claims apply strictly to injected container and network faults. We executed five physical trial families on this cluster. In the native baseline, killing the leader triggered Patroni auto-promotion in 9.9–10 .2 s with zero dual-primary intervals at 1 Hz. In four supervised live-LLM promotion trials (Patroni paused mode), after real leader death Sonnet submitted 5/5 verified typed derivations spanning three real collector domains (the in-band SQL path, the out-of-band REST bridge, and the etcd lease), achieving νpack = 3 and a single surviving fault world; REST dispatch then produced observer-recorded promotion in 57 –67 swith zero dual-primary intervals. An event-timeline audit ver-ified causal attribution: no writable primary existed between leader kill and earliest PIEQ dispatch (fault plus 35 s lease lapse plus 6.1–12 .1 s live inference), and the new primary appeared 
+
+9–15 s after dispatch. Under an asymmetric network partition blackholing the SQL path while the leader held its lease, PIEQ deferred on plausible-world ambiguity while the leader contin-ued serving ( 20 /20 writes), and duplicated same-path telemetry never inflated νpack . In policy and revocation refusal trials, a certified promotion ( νpack = 3 ) was rejected pre-dispatch af-ter authorization revocation, and a commit-time-sensitive policy failed closed on the Tier E0 target while a snapshot-triggered policy admitted cleanly. Finally, in an out-of-assumption bypass trial, a direct patronictl switchover bypassing PIEQ executed as modeled outside complete writer mediation and was flagged by reconciliation. Causal attribution on this testbed must remain precise: Pa-troni and etcd natively prevented split-brain in every trial, a conventional deterministic supervisor inspecting the same three signals would make the same clean leader-death promotion, and a naive LLM baseline deferred on four partition trials out of model prudence rather than formal enforcement. PIEQ’s mea-sured physical increment on Patroni failover is therefore certified pre-dispatch gating (verifying provenance and fault budgets, en-forcing authorization and temporal-policy refusals, deferring on partition ambiguity, and detecting unmediated writes) rather than split-brain prevention or faster clean failover. To validate genuine Tier E2 enforcement on a real database en-gine, we additionally built a capacity-reservation adapter enforc-ing our ten-point Tier E2 contract inside a single SERIALIZABLE 
+
+PostgreSQL transaction on the live Patroni primary. In-database 
+
+pgcrypto HMAC verifies signed operation identity and temporal-18 policy binding against a server-stored key, while control-row  
+
+> SELECT . . . FOR UPDATE
+
+locking serializes aggregate exposure; concurrent over-capacity attempts yielded one commit and one retryable serialization abort, with final SUM = 10 ≤ cap con-firmed by an independent SQL read. The same transaction enforces authorization epoch, database-clock TTL, admission-revision CAS, predecessor settlement, idempotency, identity-conflict rejection, and atomic commit-time predicate revalida-tion, rejecting stale transient predicates with zero state mutation. Crash-before-commit leaves no row, while crash-after-commit reconciles from the authoritative operation table with idempotent re-presentation and no automatic redispatch. At the privilege boundary, an unmediated agent role is denied ( 42501 ), whereas a  
+
+> postgres
+
+superuser bypass succeeds as an administrator outside mediation assumptions. This adapter covers a bounded reser-vation vocabulary only and does not upgrade Patroni failover promotion from Tier E0. 
+
+## 7 Related Work and Research Positioning 
+
+PIEQ’s central contribution is execution-bound epistemic cer-tification: composing classical formal, control-theoretic, and distributed-systems primitives across the boundary between agen-tic reasoning and physical actuation without claiming originality for any component taken alone. In symbolic diagnosis and lineage tracking, de Kleer [9, 10], Reiter [11], and Provan [26] established minimal-environment assumption-based truth maintenance, hitting-set diagnosis, and their worst-case complexity bounds, while Green et al. [12] for-malized algebraic provenance semirings. PIEQ builds directly on these foundations by pairing bounded ATMS label mainte-nance with recursive physical failure-domain footprints, exact complete-proof packing under fail-closed compute truncation, and typed verifier-vocabulary certificate synthesis. In multi-agent language-model coordination, studies of de-bate [2, 3, 27, 8, 21, 4] and collective reasoning under distributed information [22, 7] document conformity collapse, sycophancy, and shared-evidence herding. Rather than trying to engineer debate prompts that resist conformity, PIEQ removes language models from the trusted computing base entirely while retaining their multi-hop diagnostic hypotheses through typed proof claims and read-only diagnostic probing. In control theory and runtime assurance, PIEQ’s plausible-world gating draws on partially observable Markov decision process (POMDP) shielding [15, 28, 29], discrete-event super-visory control and diagnosability [16, 30], viability theory [20], and Feldbaum’s dual control [31]. PIEQ extends these ideas to fault-prone distributed telemetry through f -fault-tolerant refuta-tion packing ( bB(f ) 
+
+> τ,v
+
+), conservative world retention under compute caps, snapshot-audited read-only probing, and explicit separa-tion of compositional state invariants from non-compositional coupled viability kernels. In security and agent governance, Necula [14] and Appel and Felten [13] pioneered proof-carrying code and proof-carrying authentication, inspiring recent agent-governance frameworks including CaMeL [32], Conformal Policy Control [33], Proof-Carrying Agent Actions [23, 24], and PC 2 [34] that decouple untrusted LLM planning from deterministic policy verification. PIEQ complements single-action policy checking with multi-domain conjunctive provenance isolation, fault-tolerant belief retention, and tier-exact concurrent execution contracts. Finally, linearizability [17], snapshot-isolation anomalies [19], stuttering refinement mappings [25], escrow and demarcation pro-tocols [35, 36], leases and fencing tokens [18, 37], and Byzantine fault tolerance [5] are classical foundations of distributed systems. Within the KedgeFlow control plane [1, 6], PIEQ bridges these execution-layer primitives directly to epistemic shielding through contiguous-version snapshot barriers, universal radm CAS, ex-plicit Refines D regimes, tier-exact authorization freshness, and trusted commit-time precondition policies. 
+
+## 8 Residual Limitations and Conclusion 
+
+8.1 Residual Limitations 
+
+PIEQ provides no safety guarantee outside four external trust con-tracts and two empirical scope boundaries. First, safety depends fundamentally on trusted domain models: omitted fault worlds (E1, illustrated by H33 ), unsound deductive rules ( E2, illustrated by H34 and CN11 ), or missing invariant couplings in Ginv (E8)permit unsafe admissions even with ka disjoint proofs. Enabling bounded deterministic completion recovers all 20 single-shot false blocks on the confirmation suite at the cost of removing accidental LLM-reticence masking against E2 rule defects ( CN11 
+
+flips from 0/20 to 20 /20 ), making completion an explicit oper-ator trade-off rather than an unconditional safeguard. Second, physical fault counting relies on accurate failure-domain classifi-cation: misclassified physical dependencies in hman (E3, H16 ), faulty domains exceeding budget f (E5, H35 ), or exogenous cross-domain common-cause faults ( E4) defeat deterministic quorum guarantees. Third, verifying a finite abstract phase graph proves safety of the abstract model alone and never discharges physical-to-abstract refinement ( Refines D) automatically; unmodeled inter-nal phases, cached reads, background callbacks, crash-recovery continuations, or non-idempotent retries invalidate R1 or R2 un-less formally verified. Fourth, target-native enforcement and durability constrain what PIEQ can promise at the actuator boundary: local WAL deduplication never renders a nontransac-tional remote actuator idempotent, unmediated external writers (E6, such as direct patronictl switchovers or PostgreSQL su-peruser bypasses) bypass Lexp , Tier E1+-quiescence retains a pre-FenceAck authorization-revocation window and trades live-ness for safety via indefinite UNKNOWN blocking, and persistence resides in the SQLite WAL, etcd , or PostgreSQL backends rather than the in-memory ledger core. Two empirical boundaries also constrain our current evi-dence. Earlier CLI-tier live runs ( heldout36 and repeated studies) used unpinned snapshots with uncontrolled sampling and partial cost reporting (omitting GPT token billing); although our new direct-API three-family confirmation12 run closes controlled sampling ( temperature=0 .0, seed=17 ), server-reported model IDs, and complete billing ($ 0.14 across all three families), its AWS Bedrock cloud endpoints use cross-region inference-profile aliases rather than immutable date-stamped snapshots, leaving date-pinned cloud API evaluation across heldout36 as future work. Furthermore, every benchmark is author-labeled, our five-repetition agent-count study has limited statistical power because its liveness divergence concentrated on a single incident ( H32 ), and dense intersecting refutation hypergraphs ( |W| ≥ 64 3-leaf witnesses per world at Bpack =10 ,000 ) trigger fail-closed truncation under strict Q2 world retention unless witnesses are deduplicated or lower-bound pruned (Section 6.7). On 19 the physical testbed, the Patroni REST failover adapter re-mains Tier E0 plus native safeguards (with Patroni and etcd 
+
+supplying split-brain protection natively), our real-PostgreSQL Tier E2 adapter covers a bounded capacity-reservation vocab-ulary only, all six testbed containers share one VM kernel, 1 Hz SQL observation cannot rule out sub-second dual-primary states, and while concurrent-coordinator radm CAS, mid-flight revocation, Regime R2, and Tier E1+-quiescence races passed 
+
+80 /80 multi-process POSIX/SQLite WAL trials as well as CI-verified containerized etcd quiescence and PostgreSQL 16 con-current/revocation races, live multi-host Patroni failover fault injection remains future work. 
+
+8.2 Conclusion 
+
+Safe autonomous infrastructure mutation requires separating three obligations that generative-agent agreement can never re-place: independently sourced evidence certification, uncertainty-aware plausible-world safety gating, and execution-bound tar-get governance. Across conditional formal guarantees, auto-mated CI and distributed etcd fault suites, frozen software bench-marks, live language-model evaluations, supervised physical PostgreSQL/Patroni failovers, and real-PostgreSQL Tier E2 trans-actional enforcement, PIEQ demonstrates that autonomous muta-tions can be governed by deterministic, evidence-backed safety contracts while keeping every language model strictly outside the trusted computing base. Fault tolerance rests on independent physical failure domains rather than agent headcount or model diversity, commit-time semantics are enforced by trusted policy metadata rather than caller discretion, and fail-closed verification converts occasional agent proof omissions into recoverable false blocks rather than within-assumption unsafe mutations. Four concrete directions remain open for future work: immutable date-stamped cloud API evaluation across the full 36-case held-out suite, Tier E2 physical failover promotion, independent external benchmark annotation, and multi-host hardware fault isolation. 
+
+## A Reproducibility, Artifact Availability, and CI Verification 
+
+All implementation code, regression tests, frozen benchmark definitions, preregistrations, experiment scripts, traces, and audit reports are published at  
+
+> https://github.com/openkedge/openkedge
+
+under the au-thoritative path research/pieq/ at verified Revision 12 commit  
+
+> 80836b200ec56d8d4ef845cf86c0c2873314b287
+
+(extending Revision 11 baseline commit 525ff84e ). From research/pieq/ , evaluation dependencies install via      
+
+> python3 -m pip install -r requirements-eval.txt
+
+. The repository workflow .github/workflows/pieq-evaluation.yml 
+
+ran against commit 80836b20 on GitHub-hosted runners (ubuntu-latest , Python 3.13, pytest , NumPy) across two container-backed jobs in verified workflow run 
+
+> https://github.com/openkedge/openkedge/actions/runs/ 45335050195
+
+: (1) etcd-faults (302 s total) launched an iso-lated digest-pinned three-member containerized etcd cluster (containers/etcd-compose.yml ) and passed all 249 /249 tests (0 failed, 0 skipped in 169 s ) under python -m pytest tests/ -q —including all 14 container-backed etcd integration tests (fea-turing test_etcd_quiescence_6step_revocation_and_crash_ blocking on EtcdQuiescenceBoundary ) and all 6 Revision 12 regression tests ( tests/test_revision12_evals.py )—followed by 140 /140 passing distributed etcd fault trials ( 111 s ) under     
+
+> python scripts/run_etcd_fault_eval.py –repetitions 20 –output results/ci_etcd_evidence.json
+
+, uploaded as CI artifact pieq-etcd-evidence ; and (2) rev12-stress-and-pg-e2 
+
+(34 s total) re-executed all three Revision 12 suites on Linux and ran experiments/pg_patroni_failover/rev11_exp08_e2_ adapter.py 127.0.0.1 –include-rev12-races against a live con-tainerized postgres:16 service container, passing all 12 baseline Tier E2 contract checks plus barrier-synchronized concurrent-coordinator radm CAS and 10 -trial mid-flight authorization revocation races, uploaded as CI artifact pieq-rev12-evidence .Because pytest’s etcd integration tests exercise overlapping schedules with the standalone fault suite, those two suites are reported separately rather than summed. GitHub CI constitutes an independently rerun execution of the authors’ published implementation rather than an independent third-party scientific replication. Frozen hashes and preregistration manifests re-side at results/rev11/rev11_phase0_freeze.json ,
+
+> results/rev11/REVISION11_EVIDENCE_MANIFEST.json
+
+,
+
+> results/rev10_frozen_hashes.json
+
+, results/rev9_frozen_ hashes.json , and results/rev7_frozen_hashes.json . Study outputs and runners reside at results/rev11/exp05/ (20 
+
+raw traces and exp05_analysis.json ) for the 20 × live re-liability study; results/rev11/exp06/c1_results.jsonl , c2_ results.jsonl , and c3_results.jsonl (deterministic replay via scripts/run_rev11_exp06.py –condition C1|C2 ) for bounded deterministic completion; results/rev11/exp07/ and  
+
+> experiments/pg_patroni_failover/rev10_logs/
+
+for physical failover causality; results/rev11/exp08/ and experiments/pg_ patroni_failover/rev11_exp08_e2_adapter.py (extended with –include-rev12-races ) for real-PostgreSQL Tier E2 reservations; results/rev11/exp09/ (15 traces and exp09_ analysis.json ) for the 5× paired agent-count study; and  
+
+> results/rev12/
+
+(rev12_synthesis_vs_completion.json , rev12_ scalability_stress.json , rev12_section5_multiprocess_ faults.json , pinned_conf12_full_pieq.jsonl [SHA-256 
+
+> 9964a33f...
+
+], pinned_conf12_full_pieq_summary.json ,
+
+> pinned_conf12_full_pieq_scored.json
+
+, and rev12_pinned_ confirmation_preflight.json ) for the Revision 12 synthesis-vs.-completion, scalability/truncation, 80 -trial multi-process Section 5, and direct-API controlled-sampling three-family con-firmation suites. All deterministic software suites, frozen held-out evaluations, paired completion replays, scalabil-ity stress benchmarks, and multi-process POSIX/SQLite WAL schedules reproduce deterministically from commit-ted traces and scripts, whereas fresh live LLM runs cannot reproduce bit-for-bit across future model versions because model snapshots are unpinned and sampling is uncontrolled. Re-running the physical PostgreSQL/Patroni studies requires Docker Compose with ghcr.io/zalando/spilo-16:3.3-p1 
+
+and quay.io/coreos/etcd:v3.7.3 (experiments/pg_patroni_ failover/docker-compose.rev10.yml ). For replicators with direct provider API keys, scripts/run_rev8_pinned_live_ eval.py –dataset heldout36|confirmation12 provides a pinned multi-provider API runner alongside its preflight manifests (results/rev10_pinned_preflight.json , results/rev12/rev12_ pinned_confirmation_preflight.json ). Extended archival ta-bles appear in the companion supplementary document and 
+
+> research/pieq/docs/
+
+.20 B Conformity Dynamics: Formal Statement, Spectral Proof, and Variance Bound 
+
+This appendix provides the full formalization of Section 2.2. Let N ≥ 2 proposers evaluate a binary proposition h ∈ H via unbounded latent score residuals ε(t)
+
+i = z(t)
+
+i − z⋆(Sτ ) ∈ R,with probability-valued beliefs produced by a separate nonlinear readout y(t)
+
+i = ψ(z(t)
+
+i ) ∈ [0 , 1] . Let Σ(t) = Cov( ε(t) | Sτ ) ∈
+
+RN ×N have equal marginal variance Σ(t)
+
+ii = σ2
+
+t > 0, pairwise correlations ρ(t)
+
+ij = Σ (t)
+
+ij /σ 2
+
+t , and mean off-diagonal correlation 
+
+¯ρt = 1
+
+N (N −1) 
+
+P
+
+i̸=j ρ(t)
+
+ij ≥ 0.
+
+Definition B.1 (Effective Sample Size vs. Participation Ratio) .
+
+For N ≥ 2 equal-variance score residuals with ¯ρt ≥ 0, the ef-fective sample size governing Var(¯ ε(t) | Sτ ) = σ2
+
+t /N eff (Σ (t))
+
+is Neff (Σ (t)) ≜ N/ [1 + ( N − 1)¯ ρt] ∈ [1 , N ], whereas the par-ticipation ratio is rPR (Σ (t)) ≜ (tr Σ (t))2/∥Σ(t)∥2
+
+F = N 2/[N +
+
+P
+
+i̸=j (ρ(t)
+
+ij )2]. Under equicorrelation, rPR = N/ [1 + ( N −
+
+1)¯ ρ2
+
+t ] > N eff strictly for every ¯ρt ∈ (0 , 1) , so rPR overstates variance reduction (for example, at N = 5 and ¯ρt = 0 .142 ,
+
+Neff = 3 .19 whereas rPR = 4 .63 ). In a stylized linear model of shared-context debate [3, 8], each proposer updates its latent score residual toward the peer mean 
+
+¯ε(t) with conformity weight γ ∈ (0 , 1] while accumulating an additive reasoning innovation η(t)
+
+i ∈ R:
+
+ε(t+1) 
+
+i = (1 − γ)ε(t)
+
+i + γ ¯ε(t) + η(t)
+
+i . (11) 
+
+Theorem B.1 (Latent-Score Conformity Covariance Contrac-tion) . Let N ≥ 2 and suppose unbounded latent score resid-uals ε(t) ∈ RN evolve under Eq. (11) from equicorrelated 
+
+Σ(0) (σ20 > 0, ¯ρ0 ∈ [0 , 1) ), driven by temporally white zero-mean innovations {η(t)}t≥0 with Cov( η(t), η (s)) = 0 (t̸ = s), 
+
+Cov( ε(t), η (t)) = 0 , and equicorrelated covariance Qη (σ2
+
+η ≥
+
+0, ρ model ∈ [0 , 1] ). Then for all t ≥ 0, Σ(t) stays equicor-related on span( 1) ⊕ 1⊥ with consensus eigenvalue λ(t)
+
+∥ =
+
+σ20 [1+( N −1)¯ ρ0]+ tσ 2
+
+η [1+( N −1) ρmodel ], disagreement eigen-value λ(t)
+
+⊥ = σ20 (1 − ¯ρ0)(1 − γ)2t + σ2 
+
+> η
+
+(1 −ρmodel )
+
+γ(2 −γ) [1 − (1 − γ)2t]
+
+(00 = 1 ), and Neff (Σ (t)) = 1 + ( N − 1) λ(t)
+
+⊥ /λ (t)
+
+∥ . Specifically, (1) if σ2
+
+η = 0 , the excess effective sample size Neff − 1 contracts geometrically as (1 − γ)2t; and (2) if σ2
+
+η > 0 and ρmodel < 1,
+
+λ(t)
+
+⊥ converges to a positive floor while λ(t)
+
+∥ = Θ( t), driving 
+
+¯ρt → 1 and Neff (Σ (t)) = 1 + Θ( t−1) → 1.Proof. Write Eq. (11) as ε(t+1) = W ε (t) + η(t), where W =(1 − γ)IN + γN 11 ⊤ = P∥ + (1 − γ)P⊥, P∥ = 1
+
+N 11 ⊤, and P⊥ =
+
+IN − P∥. By orthogonality ( Cov( ε(t), η (t)) = 0 ) and temporal whiteness ( Cov( η(t), η (s)) = 0 for t̸ = s), covariance propagates via Σ(t+1) = W Σ(t)W ⊤ + Qη . Any equicorrelated matrix 
+
+M (σ2, ρ ) = σ2[(1 − ρ)IN + ρ11 ⊤] diagonalizes over {P∥, P ⊥}
+
+with eigenvalues λ∥ = σ2[1 + ( N − 1) ρ] (multiplicity 1) and 
+
+λ⊥ = σ2(1 − ρ) (multiplicity N − 1). Since W P ∥ = P∥ and 
+
+W P ⊥ = (1 − γ)P⊥, induction on t yields 
+
+λ(t)
+
+∥ = σ20
+
+1 + ( N −1)¯ ρ0
+
+ + t σ 2
+
+η
+
+1 + ( N −1) ρmodel 
+
+,λ(t)
+
+⊥ = σ20 (1 −¯ρ0)(1 −γ)2t + σ2 
+
+> η
+
+(1 −ρmodel )
+
+γ(2 −γ)
+
+1 − (1 −γ)2t,
+
+with 00 = 1 and Neff (Σ (t)) = 1 + ( N − 1) λ(t)
+
+⊥ /λ (t)
+
+∥ . The two asymptotic regimes follow immediately. 
+
+Bounded-Probability Popoviciu Constraint. For bounded probability beliefs Y (t)
+
+i ∈ [0 , 1] almost surely, Popoviciu’s inequality yields Var( Y (t)
+
+i | Sτ ) ≤ 1/4, forcing λ(t)
+
+∥ =
+
+1
+
+N 1⊤Σ(t)
+
+y 1 ≤ tr(Σ (t)
+
+y ) ≤ N/ 4 for all t ≥ 0. Additive persistent-innovation dynamics ( σ2
+
+η > 0) therefore cannot pre-serve [0 , 1] over an unbounded horizon; separating unbounded latent scores z(t)
+
+i ∈ R from a nonlinear probability readout 
+
+y(t)
+
+i = ψ(z(t)
+
+i ) ∈ [0 , 1] restores exact consistency ( tests/test_ theorems_and_counterexamples.py ). 
+
+Remark B.1 (Correlation Collapse vs. Single-Agent Error) . Cor-relation collapse alone does not revert error rates to a single agent: if N = 5 independent agents ( ¯ρ0 = 0 ) draw y(0) 
+
+i ∼
+
+Bernoulli(0 .30) , apply noiseless convex averaging ( γ = 1 , σ 2
+
+η =0), and threshold at 0.5, their votes become perfectly correlated (¯ρ1 = 1 ), yet unanimous false consensus equals the Round-0 ma-jority tail P5
+
+j=3 
+
+ 5
+
+j
+
+0.3j 0.75−j = 0 .16308 < 0.30 . Symmetric averaging destroys vote diversity by collapsing a 5-of-5 gate to a Round-0 3-of-5 gate, while empirical debate degrades further under ¯ρ0 ≫ 0 or asymmetric sycophancy [7, 8, 21]. 
+
+## References 
+
+[1] J. He and D. Yu, “KedgeFlow: A programmable control plane for enterprise AI agents,” arXiv:2610.14810 , Oct. 2026. [2] Y. Du, S. Li, A. Torralba, J. B. Tenenbaum, and I. Mordatch, “Improving factuality and reasoning in language models through multiagent debate,” in Proc. ICML , 2024. [3] H. K. Choi, X. Zhu, and Y. Li, “Debate or vote: Which yields better decisions in multi-agent large language models?” in Proc. NeurIPS , 2025 (arXiv:2508.17536). [4] X. Zhu, C. Zhang, Y. Chi, T. Stafford, N. Collier, and A. Vlachos, “Demystifying multi-agent debate: The role of confidence and diversity,” arXiv:2601.19921 , Jan. 2026. [5] L. Lamport, R. Shostak, and M. Pease, “The Byzantine generals problem,” ACM Trans. Program. Lang. Syst. , vol. 4, no. 3, pp. 382–401, 1982. [6] J. He and D. Yu, “The Honest Quorum Problem: Epistemic Byzantine fault tolerance for agentic infrastructure,” arXiv:2607.16109 , July 2026. [7] Y. Li, A. Naito, and H. Shirado, “Systematic failures in collective reasoning under distributed information in multi-agent LLMs (HiddenBench),” in Proc. ICML , 2026 (arXiv:2505.11556). [8] B. Yao, C. Shang, W. Du, J. He, R. Lian, Y. Zhang, H. Su, S. Swamy, and Y. Qi, “Peacemaker or troublemaker: How sycophancy shapes multi-agent debate,” 
+
+arXiv:2509.23055 , Sept. 2025. [9] J. de Kleer, “An assumption-based TMS,” Artif. Intell. , vol. 28, no. 2, pp. 127–162, 1986. [10] J. de Kleer and B. C. Williams, “Diagnosing multiple faults,” Artif. Intell. , vol. 32, no. 1, pp. 97–130, 1987. [11] R. Reiter, “A theory of diagnosis from first principles,” Artif. Intell. , vol. 32, no. 1, pp. 57–95, 1987. [12] T. J. Green, G. Karvounarakis, and V. Tannen, “Provenance semirings,” in Proc. ACM PODS , 2007, pp. 31–40. [13] A. W. Appel and E. W. Felten, “Proof-carrying authentication,” in Proc. ACM CCS ,1999, pp. 52–62. [14] G. C. Necula, “Proof-carrying code,” in Proc. ACM POPL , 1997, pp. 106–119. [15] S. Sheng, D. Parker, and L. Feng, “Safe POMDP online planning via shielding,” in 
+
+Proc. IEEE ICRA , 2024, pp. 126–132. [16] P. J. Ramadge and W. M. Wonham, “Supervisory control of a class of discrete event processes,” SIAM J. Control Optim. , vol. 25, no. 1, pp. 206–230, 1987. [17] M. P. Herlihy and J. M. Wing, “Linearizability: A correctness condition for con-current objects,” ACM Trans. Program. Lang. Syst. , vol. 12, no. 3, pp. 463–492, 1990. [18] C. Gray and D. Cheriton, “Leases: An efficient fault-tolerant mechanism for dis-tributed file cache consistency,” in Proc. ACM SOSP , 1989, pp. 202–210. [19] H. Berenson, P. Bernstein, J. Gray, J. Melton, E. O’Neil, and P. O’Neil, “A critique of ANSI SQL isolation levels,” in Proc. ACM SIGMOD , 1995, pp. 1–10. [20] J.-P. Aubin, Viability Theory . Boston, MA: Birkhäuser, 1991. [21] A. Wynn, H. Satija, and G. Hadfield, “Talk isn’t always cheap: Understanding failure modes in multi-agent debate,” arXiv:2509.05396 , 2025. [22] Y. Li, Y. Tao, K. Zhang, T. Wang, G. Gu, and Y. Zhou, “Diverse evidence, better forecasts: Multi-agent deliberation under information asymmetry (InfoDelphi),” 
+
+arXiv:2607.01661 , July 2026. [23] N. Kadyrbek and M. Mansurova, “Proof-carrying agent actions enable verifiable licensing of language model tool use,” Sci. Rep. , vol. 16, Art. no. 74900, 2026, doi:10.1038/s41598-026-74900-x. [24] Z. Wang, “Proof-carrying agent actions: Model-agnostic runtime governance for heterogeneous agent systems,” arXiv:2606.04104 , June 2026. 
+
+21 [25] M. Abadi and L. Lamport, “The existence of refinement mappings,” Theor. Comput. Sci. , vol. 82, no. 2, pp. 253–284, 1991. [26] G. M. Provan, “The computational complexity of multiple-context truth maintenance systems,” in Proc. 9th European Conf. Artif. Intell. (ECAI) , 1990, pp. 522–527. [27] Y. Cui, H. Fu, H. Zhang, L. Wang, and C. Zuo, “Free-MAD: Consensus-free multi-agent debate,” arXiv:2509.11035 , 2025. [28] D. Melcer, C. Amato, and S. Tripakis, “Shield decomposition for safe reinforcement learning in general partially observable multi-agent environments,” Reinforcement Learning J. (RLC) , 2024. [29] W. Scarbro and R. Mangal, “Interval POMDP shielding for imperfect-perception agents,” arXiv:2604.20728 , Apr. 2026. [30] M. Sampath, R. Sengupta, S. Lafortune, K. Sinnamohideen, and D. Teneketzis, “Diagnosability of discrete-event systems,” IEEE Trans. Autom. Control , vol. 40, no. 9, pp. 1555–1575, 1995. [31] A. A. Feldbaum, “Dual control theory I,” Autom. Remote Control , vol. 21, no. 9, pp. 874–880, 1960. [32] E. Debenedetti et al., “Defeating prompt injections by design (CaMeL),” 
+
+arXiv:2503.18813 , 2025. [33] D. Prinster, C. Fannjiang, J. W. Park, K. Cho, A. Liu, S. Saria, and S. Stanton, “Conformal policy control,” in Proc. ICML , 2026 (arXiv:2603.02196). [34] C. Ciliberto, A. Rudi, and E. Tassi, “Proof-carrying contracts: Commitments AI agents cannot break,” arXiv:2610.28484 , Oct. 2026. [35] P. E. O’Neil, “The escrow transactional method,” ACM Trans. Database Syst. , vol. 11, no. 4, pp. 405–430, 1986. [36] D. Barbará and H. Garcia-Molina, “The demarcation protocol: A technique for maintaining linear arithmetic constraints in distributed database systems,” in Proc. EDBT , LNCS vol. 580, 1992, pp. 373–388. [37] M. Burrows, “The Chubby lock service for loosely-coupled distributed systems,” in 
+
+Proc. USENIX OSDI , 2006, pp. 335–350. 
+
+22

@@ -1,0 +1,78 @@
+Title: From Proof Construction to Independent Checking: Reproducing the Lean Verification of RH and Dirichlet GRH on AArch64
+
+URL Source: https://arxiv.org/pdf/2611.39024v1
+
+Published Time: Tue, 01 Dec 2026 02:38:15 GMT
+
+Number of Pages: 4
+
+Markdown Content:
+FROM PROOF CONSTRUCTION TO INDEPENDENT CHECKING: REPRODUCING THE LEAN VERIFICATION OF RH AND DIRICHLET GRH ON AARCH64 
+
+ZOLTÁN GÁBOR MOLNÁR 
+
+Abstract. Constructing a formal proof and checking a completed one are distinct com-putational tasks. We examine their practical separation through a reproduction of the compact Lean formalization of RH and Dirichlet GRH. On an NVIDIA DGX Spark (AArch64), with execution restricted to logical CPUs 0–7, the source build finished in 48 min 44 s and the sandboxed paranoid Comparator workflow in 3 h 47 min 15 s. The five formal targets passed the Comparator’s checks, and seven checker invocations accepted the exported solution. Pinned source revisions, logs, and checksums document the result: a full multi-checker verification conducted on a single workstation. 
+
+1. Construction versus checking 
+
+The resources needed to construct a mathematical proof can differ substantially from those needed to check an explicit proof. In intuitionistic propositional logic, Statman’s theorem establishes PSPACE-completeness of provability even for the implicational fragment [1]. In the Cook–Reckhow framework, efficient verification of explicit certificates is part of the definition of a propositional proof system [2]. Large formal developments in dependent type theory bring a further practical dimension: checking elaborated proof terms involves processing extensive dependencies and performing definitional-equality computations [3]. The Lean formalization of the Riemann hypothesis (RH) and of the generalized Riemann hypothesis for Dirichlet L-functions (GRH) gives this distinction a concrete setting. Alpöge’s original release comprised 17,374,215 physical source lines; the compact edition by Sernau and collaborators contains 112,827 physical lines, including 76,149 nonblank, noncomment code lines [4, 5, 8]. While these figures concern the construction and representation of the proof, its subsequent validation is a separate computational task: the checkers process elaborated declarations and their dependencies. Here we record the resources and verdicts of one complete multi-checker verification of the compact edition on an AArch64 workstation. 
+
+Table 1. Reported checks of the compact Lean edition. 
+
+Report Platform Comparator result Sutherland [8] 16-core AMD Ryzen workstation (x86-64) Full sandboxed paranoid check accepted. Sonoda [10] RIKEN compute node (AArch64) Standard Comparator check accepted. Rubinstein [9] Shared Waterloo compute server Paranoid check accepted without sandbox. Present run NVIDIA DGX Spark (AArch64); logical CPUs 0–7 eligible Full sandboxed paranoid check accepted. 
+
+Sutherland’s 16-core workstation run already establishes that full paranoid checking of the compact edition does not require a computing cluster; he also obtained a successful 
+
+2020 Mathematics Subject Classification. Primary 68V20; Secondary 68V15, 11M26. 
+
+Key words and phrases. proof checking, formal verification, proof complexity, Lean 4, AArch64, Riemann hypothesis, Dirichlet GRH.  
+
+> 1arXiv:2611.39024v1 [cs.LO] 28 Nov 2026 2ZOLTÁN GÁBOR MOLNÁR
+
+result on AWS hardware [8]. Sonoda’s AArch64 run used the standard Comparator [10]. Rubinstein completed a paranoid run on a shared Waterloo server without sandboxing, which the cluster disallowed [9]. Our run adds a sandboxed paranoid check on AArch64, with execution restricted to eight of the Spark’s 20 CPU cores. The archived logs record the checker acceptances and the final Comparator verdict. 2. Statements and verification procedure 
+
+We used the compact lsernau/grh-lean revision 72fead10 , Lean 4.35.0, and Mathlib revision 56a00585 [5, 6]. The Comparator configuration names five statements (Table 2). The Dirichlet theorems quantify over complex-valued characters modulo nonzero natural numbers; “GRH” here does not refer to arbitrary L-functions. The exact propositions are defined by the pinned sources. 
+
+Table 2. The five formal targets, in abbreviated mathematical form.               
+
+> Lean declaration Mathematical assertion
+> riemannHypothesis Mathlib’s RH proposition.
+> riemannZeta_eq_zero_re Zeta zeros, excluding negative even integers and
+> s= 1, have real part 1 /2.
+> LFunction_ne_zero_of_half_lt_re Dirichlet L-functions do not vanish for Re( s)>1/2, except at the principal-character pole.
+> LFunction_eq_zero_re Zeros in 0 <Re( s)<1 lie on the critical line.
+> LFunction_eq_zero_re_of_isPrimitive Corresponding statement for primitive characters.
+
+Comparator constructs two exported environments: a challenge with the five statements and placeholder proofs, and a solution with the actual proofs. The version-pinned workflow compares declaration names, universe parameters, types and relevant dependencies, then audits the axioms used by the solution before invoking several proof checkers [7]. Its axiom whitelist consists of propext , Quot.sound and Classical.choice ; sorryAx is not permitted on the solution side. The log records the checker verdicts explicitly, while the successful overall verdict establishes completion of the preceding comparison and axiom-audit stages in this implementation. 3. An eight-core paranoid check 
+
+The experiments were performed on an NVIDIA DGX Spark with 20 ARM CPU cores. The recovered execution record specifies affinity to logical CPUs 0–7 for both runs; no GPU computation was used. It also specifies MemoryMax ceilings of 48 GiB for the source build and 72 GiB for Comparator, with swap disabled. The source build reused precompiled Mathlib artifacts; Comparator used a separate checkout and a Bubblewrap sandbox, compiling additional dependencies [11]. Table 3 reports the observed whole-command durations and outcomes. 
+
+Table 3. Spark run results and configured limits.             
+
+> Source build Paranoid Comparator Time / exit code 48 min 44 s / 0 3 h 47 min 15 s / 0 Lake jobs 9,843 9,056 challenge; 9,841 solution Memory ceiling (configured) 48 GiB 72 GiB Scope 794 compact modules Build, export, audits, checkers Outcome Build succeeded Your solution is okay! PROOF CHECKING ON AARCH64 3
+
+The log records acceptance in seven checker invocations, in this order: nanoda , Lean paranoid, lean4lean , nanoda again, con-leche , con-ron , and Lean default. Thus nanoda 
+
+ran twice and the two Lean kernels are related implementations. The lean4lean output reports 204,580 checked declarations; con-leche and con-ron each report 204,583 accepted declarations in verified mode. These counts describe the exported dependency environment rather than the number of RH/GRH targets, which is five. The log also contains 8,625 
+
+Built Mathlib... build records. The Zenodo archive [11] contains sanitized build and Comparator logs ( rh-build.log 
+
+and comparator-retry.log ), source revision pins, reconstructed reproduction procedures, and SHA-256 manifests. Table 4 identifies the decisive log lines. Redaction of transient identifiers preserves their numbering; all 34 files covered by the archive’s internal checksum manifest passed validation. The separate evidence inventory identifies which configuration details come from recovered terminal records rather than from the logs themselves. 
+
+Table 4. Evidence anchors: B = rh-build.log ; C = comparator-retry.log .      
+
+> Claim One-based log line(s) Build success and exit status B:1, 2797–2799 Both five-target exports C:9072, 11869 Seven acceptance messages C:11871, 11873, 11987, 11989, 11992, 11995, 11997 Checker declaration totals C:11986, 11991, 11994 Final verdict and exit status C:1, 11998–12000
+
+4. Interpretation 
+
+The Spark run shows that the complete paranoid workflow is executable on a single AArch64 workstation with execution restricted to eight logical CPUs. Its 3 h 47 min 15 s duration covers dependency compilation, proof export, statement and axiom checks, and the checker invocations. The configured memory ceilings are not measurements of peak use. The complete check thus finished on an independently operated workstation, without use of a computing cluster. For a small illustration of subsequent use, I also imported the cached RH theorem from the separate community repository (revision 7c4ccbd6 , Lean 4.37.0-rc1) on a Dell Latitude 7390 with about 14 GiB RAM. Its cache included 802 RH modules. A Lean file importing 
+
+Main and proving RiemannHypothesis by exact riemannHypothesis completed in 28.319 seconds (exit 0), excluding cache preparation. This illustrates the use of an imported theorem after its compiled artifacts have been made available. 5. Conclusion 
+
+Once a formal proof exists, checking it becomes a computational task separate from the work that produced it. Sutherland demonstrated complete paranoid checking of the compact RH/GRH formalization on a 16-core x86-64 workstation. Our AArch64 reproduction completed the same workflow with execution restricted to eight logical CPUs and provides an inspectable record of the checks. Together, these runs demonstrate that a completed large formal proof can be rigorously rechecked on independently operated workstations. 
+
+AI assistance. AI tools assisted workflow planning, evidence organization and drafting; the reported verdicts were produced by the executed proof checkers. 4 ZOLTÁN GÁBOR MOLNÁR 
+
+References 
+
+[1] R. Statman, Intuitionistic propositional logic is polynomial-space complete , Theoret. Comput. Sci. 9 (1979), 67–72, doi:10.1016/0304-3975(79)90006-9. [2] S. A. Cook and R. A. Reckhow, The relative efficiency of propositional proof systems , J. Symbolic Logic 44 (1979), 36–50, doi:10.2307/2273702. [3] M. Carneiro, Lean4Lean: Verifying a Typechecker for Lean, in Lean , LIPIcs, TYPES 2025, vol. 384, article 2 (2026), doi:10.4230/LIPIcs.TYPES.2025.2. [4] Lean FRO and Mathlib Initiative, Lean verification of the Riemann Hypothesis , 21 Nov. 2026, https://leanprover-community.github.io/blog/posts/riemann-hypothesis/. [5] L. Sernau et al., GRH for Dirichlet L-functions, in Lean 4 , commit 72fead10 , https://github.c om/lsernau/grh-lean/tree/72fead102f663d5c7a407964a13dc0cf9d977207. [6] Mathlib community, Mathlib , revision 56a00585 , https://github.com/leanprover-community/m athlib4/tree/56a005855ea17e0b0958f73ec801ae140b0a1679. [7] Lean FRO, Lean 4 Comparator source , v4.35.0, https://github.com/leanprover/lean4/tree/v4. 35.0/src/lake/Lake/Check. [8] A. Sutherland, Verification files for the shorter Lean proof of RH and GRH , https://math.mit.e du/~drew/shortgrh/; original release counts in https://math.mit.edu/~drew/grh/. [9] M. Rubinstein, An independent check of the short Lean proof of RH and GRH , https://mrubinst .github.io/grh-lean-compact-check/; completed result reported in https://math.uwaterloo.ca/ ~mrubinst/alpoge_claude_grh/ (26 Nov. 2026). [10] S. Sonoda, Shorter proof: the repository lsernau/grh-lean , https://shosonoda.github.io/lean-r h-alpoge/grh.html. [11] Z. G. Molnár, Independent reproduction of the Riemann hypothesis Lean verification on NVIDIA DGX Spark (ARM64) , verification note and reproducibility archive, Zenodo (2026), doi:10.5281/zenodo.24615971.

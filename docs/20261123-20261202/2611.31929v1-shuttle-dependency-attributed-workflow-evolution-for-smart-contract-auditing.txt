@@ -1,0 +1,910 @@
+Title: Shuttle: Dependency-Attributed Workflow Evolution for Smart Contract Auditing
+
+URL Source: https://arxiv.org/pdf/2611.31929v1
+
+Published Time: Wed, 25 Nov 2026 02:05:14 GMT
+
+Number of Pages: 15
+
+Markdown Content:
+# Shuttle: Dependency-Attributed Workflow Evolution for Smart Contract Auditing 
+
+Yue Xue Yi Rong Ziqiao Kong Ronghui Gu ∗         
+
+> CertiK Columbia University Nanyang Technological University Columbia University
+> Singapore, Singapore New York, USA Singapore, Singapore New York, USA nerbonic@gmail.com rong@cs.columbia.edu ziqiao001@e.ntu.edu.sg ronghui.gu@columbia.edu
+
+Dan She Yuannan Yang Zhiju Yang Yuqiang Sun          
+
+> CertiK CertiK Seattle University Nanyang Technological University
+> New York City, USA New York City, USA Seattle, USA Singapore, Singapore dan.she@certik.com yuannan.yang@certik.com zhijuyang@seattleu.edu yuqiang.sun@ntu.edu.sg
+> ∗Corresponding author
+
+## Abstract 
+
+In LLM-based smart contract auditing, detection quality de-pends on both model capability and workflow design. With stronger coding agents, models can now revise auditing work-flows from execution feedback. Yet unconstrained revisions often fail to produce stable gains. Cross-function vulner-abilities in real contracts require multi-step state tracking and boundary reasoning that coarse pipelines miss. End-to-end outcomes rarely show which step lost a clue, so di-rect rewrites regress existing detections or discard valid ed-its under coarse aggregate scoring. Repeatedly iterating on a small set of projects also introduces case-specific heuris-tics that bloat prompts and hurt cross-project generalization. We present Shuttle, a constrained workflow-evolution system, together with LucidScan, the smart contract auditing frame-work it evolves. Shuttle centers on provenance-graph at-tribution . It expands each LucidScan run into an instance-level dependency graph, uses forward search to locate the node where a candidate clue was lost, and traces the source nodes of existing hits backward into a protected set. After a merged batch is evaluated, Shuttle removes edits that drag down performance directly through a node-level provenance ledger, falling back to cache-reusing local comparison re-runs only when coupled edits overlap on the same node in early rounds. For localized bottlenecks, Shuttle generates candi-date edits under task decomposition, progressive refinement, and generality blind review, then advances the retained work-flow. On ten training projects, Shuttle evolves LucidScan from baseline G0 (28.7% per-project average C/H/M recall) to G8 (82.1%). On thirteen validation projects not used in 
+
+Mfull evolution, under the same model, per-project average recall rises from 28.6% at G0 to 70.3% at G8, above Pashov and Codex Security on the same split. In an anonymized live public audit contest with 896 researchers concluded in November 2026, the evolved scanner tied for #1 overall in High-severity recall (6/8, 75.0%), ranked #2 overall in scored H/M clusters (34/72, 47.2%) with 92.9% submission validity (78/84), and finished #3 overall. 
+
+## 1 Introduction 
+
+LLM-based smart contract auditing depends on both base model capability and workflow design: how inspection scope is organized, how cross-function state interactions are tracked, and how boundary conditions are verified [12, 8]. Manually tuning fixed workflows for real-world protocols is costly and often misses interaction patterns in new designs. Stronger coding and reasoning models have therefore enabled feedback-driven workflow evolution, moving from general agent synthesis [3, 16] into security auditing in systems such as AgentFlow [6], EvoHunt [13], and MetaVul [1]. Applying workflow evolution to project-level contract au-diting raises two problems. First, end-to-end audit out-comes and flat execution logs neither locate which step of a multi-step pipeline lost a clue [18, 19, 9] nor separate helpful edits from harmful ones in a merged round. A final report lists only missed root causes. Once a pipeline branches in parallel, flat logs obscure artifact read-write dependencies and per-node outputs. Direct rewrites then regress existing hits, and when valid and flawed edits are tested together, coarse aggregate scores hide positive gains and cause valid edits to be discarded as regressions (§6.4). Second, iterating over a limited set of training projects invites case-specific heuristics and prompt bloat. Evolving workflows on small task sets readily overfits project-specific patterns [14], while stacking rules into long prompts distracts the model and de-grades reasoning [7]. To address both problems, we present Shuttle , a con-strained workflow-evolution system, together with Lucid-Scan , the smart contract auditing framework it evolves (Fig-ure 1). Following the public OWASP Code Review Guide [11], we initialize evolution with a three-step workflow G0
+
+1arXiv:2611.31929v1 [cs.SE] 24 Nov 2026 A. Audited Workflow: LucidScan (Execution & Revision) B. Shuttle Constrained Evolution Loop (Attribution, Mutation, Review & Pruning)          
+
+> Workflow Revision Operators
+> Start Baseline: LucidScan G0(28.7% Proj. Avg.)
+> OWASP 3-Step Pipeline: Decompose → Threat Model → Reason
+> ① Execute Audit
+> Scan with current workflow
+> ② Expand Dep. Graph
+> Log edges, cache & hits
+> ⑦ Evaluate & Update Workflow
+> Adopt G*
+> tor retain Gt; log outcome
+> GG′
+> + Add Node (Matrix / Bnd.) Δ Edit Prompt & Handoff − Prune Redundant Edits
+> LucidScan G8(82.1% Train / 70.3% Val Avg.)
+> Doc Spec Alignment + Review Units + Supp. Inquiry + Matrix/Boundary Eval
+> ③ Bidirectional Graph Attribution
+> Miss breakpoints & protected set
+> ④ Targeted Mutation
+> Edit by process handoff
+> ⑤ Blind Review & Combined Eval
+> Generality checks & paired run
+> ⑥ Local Pruning
+> Node ledger / local rerun
+> Experience Log
+> Attribution & run outcomes
+> Initialize
+> ⑦→① Next Round
+> 8 Rounds
+> ②→③ Dependency Graph & Hit/Miss Outcomes
+> ①–⑦ Dual-Ring
+> ⑥→⑦ Retained Operators (+Node / ΔEdit / −Prune)
+
+Figure 1: How Shuttle revises LucidScan’s workflow from execution dependency records (read sequentially across Steps 1–7). Left Ring (A) executes the audit and expands the dependency graph (Steps 1–2); Right Ring (B) performs bidirectional graph attribution, targeted mutation, generality blind review, and local pruning while the experience log synthesizes attribution and test outcomes (Steps 3–6); Step 7 evaluates the retained workflow and updates LucidScan from G0 to G8 over eight rounds. 
+
+(module decomposition, threat modeling, and reasoning). LucidScan runs the auditing workflow, while Shuttle keeps its attribution and generality rules fixed and records each round’s attribution and outcomes in an experience log .
+
+First, Shuttle locates bottlenecks and filters edits through provenance-graph attribution. Under the Loom 
+
+runtime, each component declares the artifacts it reads and writes, recording task nodes and their read-write artifacts as a 
+
+dependency graph . Provenance-graph attribution performs three operations on this graph. Forward search locates the node where a candidate clue was lost. Backward tracing iden-tifies the source nodes of existing hits to form a protected set . After a merged batch is evaluated, the node provenance ledger directly removes edits that drag down performance, falling back to cache-reusing local comparison re-runs only when early-round edits overlap on the same node. 
+
+Second, Shuttle generates transferable edits under gen-erality constraints. The proposer sees only stage-level pro-cess bottlenecks, with no project source code or ground-truth vulnerabilities, and revises the workflow using task decompo-sition and progressive refinement [4, 10]. Before evaluation, every candidate edit passes generality blind review , which rejects rules carrying project- or case-specific details. With this loop, Shuttle evolves G0 over eight rounds into the final workflow G8. On thirteen validation projects not used in Mfull evolution, per-project average C/H/M recall un-der the same model rises from 28.6% at G0 to 70.3% at G8,above Pashov and Codex Security. Section 6 answers four research questions: • RQ1 (Detection, Generalization, and Scan Cost): 
+
+How much does multi-round evolution improve recall on the training and validation sets, how does G8’s re-call compare with external tools, and what does one final scan cost? • RQ2 (Weakly Constrained Evolution Lessons): What cross-project divergence and token inflation appear in our early weakly constrained pilot ( Mweak ) without gen-erality blind review? • RQ3 (Core Mechanisms and Local Pruning): How do the full configuration and simplified ablations perform in the early-round window, and how do the node-level pruning decisions on G3 and G7 hold up in re-runs? • RQ4 (Real-World Audit Contest): On a live real-world audit contest, how many organizer-confirmed vulnera-bilities does the evolved workflow report, and how does it rank in severity recall and overall standing? We make two main contributions: 1. The constrained workflow-evolution system Shut-tle. Built around provenance-graph attribution on an instance-level run dependency graph, Shuttle locates missed-clue nodes via forward search and traces stable-hit sources into a protected set via backward tracing. Combined with generality blind review and node-ledger pruning (plus cache-reusing local re-runs when edits couple), it removes negative or stability-harming ed-its while avoiding blind rewrites, mistaken rollbacks of valid edits, and case-specific overfitting. 2. The evolved auditing framework LucidScan and its evaluation. We report G8’s validation recall (70.3% vs. 28.6% for G0 under the same model), external-tool comparisons, scan cost (USD 4.92 per validation project 2per run), early-round ablations, G3/G7 pruning re-runs, and live results from an anonymized public audit contest concluded in November 2026. Section 2 motivates our design. Sections 3–5 present the problem definition, method, and implementation. Section 6 answers RQ1–RQ4, and Sections 7–9 cover related work, limitations, and conclusions. 
+
+## 2 Motivation 
+
+2.1 Four local breakpoints behind a single miss 
+
+To illustrate why diagnosing failures in multi-step audit-ing workflows requires intermediate visibility, consider the 
+
+ShareVault snippet below, where deposit mints shares s
+
+and withdraw burns s before transferring funds via call :
+
+> contract ShareVault { uint256 public totalShares; uint256 public totalAssets; function deposit(uint256 assets) external { uint256 s = assets * totalShares / totalAssets; _mint(msg.sender, s); totalShares += s; totalAssets += assets; }function withdraw(uint256 assets) external { uint256 s = assets * totalShares / totalAssets; _burn(msg.sender, s); totalShares -= s; totalAssets -= assets; payable(msg.sender).call{value: assets}(""); }}
+
+This contract contains two levels of defects: 1. Local surface flaws: withdraw leaves call unchecked and deposit lacks a totalAssets == 0 guard. Both can be caught by inspecting one function in isolation. 2. Zero-share free-withdrawal bug: Both functions trun-cate s = assets * totalShares / totalAssets 
+
+downward. When prior yield or donation leaves 
+
+totalAssets > totalShares (e.g., 100 > 10 ), asmall withdrawal ( assets = 1 ) truncates s to 0. If 
+
+_burn does not revert on s == 0 , a caller can ex-tract surplus assets without burning shares (e.g., 90 calls to withdraw(1) take 90 units of surplus until 
+
+totalAssets == totalShares == 10 ). Detecting this bug follows a four-step path: place func-tions sharing ledger state in one review scope → propose the share-to-asset conversion hypothesis → pass the for-mula and the s = 0 boundary downstream → substitute 
+
+s = 0 during reasoning . If an audit reports only the call 
+
+flaw and misses the zero-share withdrawal, the final output cannot reveal where the pipeline failed. Externally identical misses can come from four distinct local breakpoints :• Missing Scope: withdraw and other functions sharing the same ledger state are placed in separate units, so the model never inspects the full state-update path. • Absent Candidate: The relevant functions are in scope, but analysis stops at surface call flaws and never pro-poses share truncation. • Lost Handoff: Upstream notes the formula and the s= 0 boundary, yet compresses them into a vague “pre-cision loss” summary, leaving downstream without con-crete conditions. • Flawed Judgment: Downstream receives the s = 0 
+
+clue but dismisses it by intuition (“rounding down fa-vors the vault”) without checking _burn(msg.sender, 0) with concrete values. Coarse steps collapse all four failures into one macro-step. Attribution can then point only to the whole step, forcing the proposer to stack ad-hoc rules into the same prompt. Those rules miss the actual breakpoint, disturb working detection paths, and lengthen the prompt. Splitting the pipeline into explicit artifact-passing steps lets the dependency graph sep-arate where a clue was lost while tracing the source nodes of existing hits. 
+
+2.2 Overfitting, prompt bloat, and multi-edit interference 
+
+Repeatedly editing a workflow on a limited training set cre-ates three additional risks. First, case-specific overfitting :if the proposer sees ShareVault directly, it tends to write contract-specific rules such as checking whether _burn trun-cates to zero. Second, prompt bloat : stacking ad-hoc rules into one step lengthens the context and raises scan token cost (the weakly constrained pilot Mweak in §6.3 shows a 26.6 ×
+
+inflation in per-project scan tokens alongside sharp validation divergence). Third, multi-edit interference : when several edits are merged in one round, an aggregate score gain can hide negative or redundant branches (§6.4). Shuttle addresses these risks with role-level information isolation, generality blind review, node-ledger local pruning, and an experience log, replacing rule stacking with task decomposition and pro-gressive refinement. 
+
+## 3 Problem Definition 
+
+3.1 Evolution target and role isolation 
+
+An audit workflow G coordinates multi-step LLM calls and deterministic scripts over a project’s source code and docu-mentation. We initialize G0 as a three-step pipeline following the OWASP Code Review Guide [11]. Given G0 and train-ing split Dtrain , Shuttle searches legal workflow revisions ∆
+
+yielding G′ = ∆( G) while keeping inter-step input/output dependencies valid and meeting the generality rules in §4.3. Throughout evolution, model weights and outer rules such as graph attribution, role isolation, and generality blind review remain fixed. Only the workflow G evolves, while the Shut-tle experience log is updated across rounds to record each round’s attribution and regression lessons. To prevent the case-specific overfitting in §2.2, benchmark projects are split at repository boundaries into training Dtrain 
+
+and validation Dval , and role inputs are isolated. Auditing and 3attribution read project source code and run records, whereas the proposer and blind reviewer never see project names, source code, or ground-truth vulnerabilities (§4.3). 
+
+3.2 Evaluation metrics 
+
+An audit finding counts as a hit when its root cause matches a ground-truth (GT) vulnerability, at most once per GT per run. Over evaluation split P with k independent runs per project, known issues Bp (|B p| > 0), total issues M = P 
+
+> p∈P
+
+|B p|,and hit indicator xb,r (G) ∈ { 0, 1}, we define single-project recall Rp(G), per-project average recall ¯Rproj (G), and multi-run union coverage U (G):
+
+Rp(G) = 
+
+P
+
+> b∈B p
+
+Pkr=1 xb,r (G)
+
+k|B p|
+
+¯Rproj (G) = 1
+
+|P| 
+
+X
+
+> p∈P
+
+Rp(G)
+
+U (G) = 
+
+P
+
+> p∈P
+
+P 
+
+> b∈B p
+
+I[Pkr=1 xb,r (G) > 0] 
+
+M
+
+We use per-project average recall ¯Rproj (G) as our primary metric, averaging each project’s k-run recall equally across projects so issue-heavy repositories do not dominate. We also report multi-run union coverage U (G) as a secondary indica-tor, together with scan cost. 
+
+## 4 Method 
+
+Each Shuttle round follows Figure 1 and Algorithm 2 in four steps: run the current workflow and expand its dependency graph (§4.1); run bidirectional attribution on the graph (§4.2); generate edits under guidance and generality blind review (§4.3); and, after merged evaluation, prune by the 
+
+node provenance ledger and select a version (§4.4). The de-pendency graph, bidirectional attribution, and ledger pruning share one graph and are together called provenance-graph attribution .
+
+4.1 Run dependency graph: what one run records 
+
+The Loom runtime represents each step as a declarative com-ponent c = (In c, Out c, f c, π c): the artifacts it reads, the ar-tifacts it writes, its operation (an LLM call or a script), and its execution policy (per unit, parallel, or aggregate). When a task instance finishes, the executor leaves three kinds of records, and attribution reads only these (Figure 2A): 1. Artifacts and provenance records. Outputs are stored by content hash together with the producing instance, the hashes of upstream artifacts read, and the version of prompts and other assets. If instance v reads an ar-tifact of instance u, we add an edge u → v; the run dependency graph Grun (G, p, r ) = ( V, E ) is assembled directly from these records, with task instances as nodes. 
+
+Algorithm 1 Bidirectional graph search and attribution                                                                                        
+
+> Input: Dependency graph Grun , target GT b, hit count h∈ { 0, . . . , k }
+> (k= 3 ), source snapshot
+> Output: Coverage-flip breakpoint(s), isolated unknowns, or protected ori-gin set St(b)
+> 1: Prune Grun to the subgraph Gbrelevant to target b{keep GT-relevant units and index edges} 2: if h≤1then
+> 3: Initialize worklist Qover Gb;inspect node input/output cover-age via coding agent →{covered ,partial ,uncovered ,unknown }
+> {miss/unstable: four-state worklist search} 4: while worklist Q̸=∅(within query budget) do
+> 5: Pop unvisited u∈Qand mark visited; if input =covered and output =uncovered, record breakpoint and skip expansion {re-quire cited input and output evidence} 6: if output =covered then
+> 7: enqueue children into Q
+> 8: else if output =uncovered then
+> 9: enqueue relevant parent nodes into Q
+> 10: else if output =partial then
+> 11: enqueue both children and relevant parent nodes into Q
+> 12: else
+> 13: put node in the unknown set {output =unknown or prove-nance incomplete} 14: end if
+> 15: end while
+> 16: Flag merge nodes dropping incoming candidates; inspect all parallel generators 17: return coverage-flip breakpoint(s) or isolated unknown records 18: else
+> 19: Locate terminal producer(s) by matched finding ID, then follow de-pendency edges backward, matching the same candidate ID in parent artifacts, to the earliest node(s) St(b)where the candidate appears (no model call) { h≥2: backward tracing} 20: return (b, St(b)) for protected set Φt
+> 21: end if
+
+2. Candidate IDs. Candidates carry hierarchical module– candidate–report IDs that downstream nodes keep ver-batim, so the same candidate can be located exactly in every node’s artifacts. Nodes added during evolution put a distinguishable suffix into their IDs, from which each final report records the nodes it passed through. 3. Execution records and transcripts. Reasoning and similar nodes attach a lightweight execution record (files read, commands run) that attribution may read; full tran-scripts are archived only and never read. Shuttle writes a merge manifest recording the node set 
+
+V (e) modified or added by each edit e. Each edit targets a single local bottleneck, and mutually exclusive edits to the same node go into separate batches. 
+
+4.2 Bidirectional attribution: misses search downstream for a breakpoint, hits search upstream for a source 
+
+Attribution reads Grun , the GTs, the match outcomes, and the source snapshot (Figure 2A, Algorithm 1). Each GT is routed by its hit count h over k = 3 runs: h ≥ 2 goes to backward tracing, all others to forward localization. 
+
+Forward localization (misses): find the node where the clue goes from present to absent. 
+
+4A. Bidirectional Search on a General Workflow DAG   
+
+> Node = task instance, tagged "instance·version"; each artifact has a provenance record (producer, hashes of inputs read, version) and candidate ID #k; transcripts archived, not read
+> Workflow edge Hit: ID trace Miss: agent check
+
+B. Node-Ledger & Cache-Reusing Local Pruning ( G2 → G3 Example) 
+
+Ledger = nodes each hit passed ∩ nodes each edit modifies (exclusive / shared / baseline): ownership, not causation; drop negative edits (−14)  
+
+> Direct node-ledger pruning handles separable rounds ( G3,G7) without extra reruns; local reruns apply only to coupled edits ( G1).
+> Unrelated branch: file list lacks GT file f -> pruned, not inspected
+
+Split Review Scope 
+
+> one file list per branch
+
+Branch A1 
+
+> First outputs #k
+
+Branch A2 
+
+> Keeps #k verbatim
+
+Branch B1 
+
+> Output still has clue
+
+Branch B2 
+
+> Output lost clue (fault)
+
+Branch C1 
+
+> Checked in parallel
+
+Branch C2 
+
+> Forms target candidate
+
+Merge Node 
+
+> Collects branch candidates
+
+Final Report 
+
+> F-#k matches GT
+> What attribution reads from a run
+> Forward (agent, per node): in/out artifacts, reasoning execution record (files read), source Backward (program): candidate IDs #k in artifacts Not read: full model transcripts
+
+Cached Scope Artifact 
+
+Unchanged upstream artifact reused without full rerun 
+
+Full Combo Report (122 hits, +6) 
+
+> Ledger: Supp +18 · Cond +2 · Main −14
+
+Pruned Adoption Report (136 hits, +20) 
+
+> Keep +18 & +2 nodes; drop −14 edit
+
+Retained Workflow G3
+
++14 recovered, zero Φ t loss -> proceed to next round        
+
+> Lock in Φt
+> Clue lost
+> ① Start from report F-#k
+> ② Follow only parents whose output has #k (same ID or verbatim text) A parent without #k never carried this candidate
+> ③ Earliest node with #k -> Φt(all if several)
+> No #k in parent -> stop
+> ② Agent reads in/out artifacts: in covered, out uncovered -> fault ③ Found upstream, dropped at merge -> fault on merge
+> Merged 3 edits Drop −14 via ledger Adoption check
+> S·v1 A1·v2 A2·v1 B1·v1 B2·v2 C1·v1 C2·v2 M·v1 Out
+> has f has f has f
+> ① Program prunes: find the GT file f (if not given, infer it from functions the GT names) Only branches whose file list has f are searched (A, B, C); others are skipped
+
+Figure 2: Provenance-graph attribution (bidirectional attribution and local pruning on the dependency graph). (A) Nodes are task instances, tagged "instance ·version"; each artifact carries a provenance record (producing instance, hashes of upstream artifacts read, version) and candidate IDs, while full transcripts are archived but not read. For a miss (purple and red dashed lines), a program prunes unrelated branches, an agent reads each node’s input and output artifacts to judge coverage, and the program advances until an "input covered, output uncovered" breakpoint. For a hit (green lines), a program matches candidate IDs in parent artifacts back to the earliest node where the candidate appears and adds it to the protected set Φt, without calling a model. (B) Node provenance ledger: intersecting the nodes each hit passed with the nodes each edit modifies assigns hits to edits and removes negative ones ( G2 → G3: 122 → 136 hits). 
+
+• Prune (program). Take the files named by the GT (if none, infer them from the function names the GT men-tions) and check only branches whose file list contains these files. • Judge one node (agent). The agent receives one GT and one node at a time: its input and output artifacts, the source, and the node’s responsibility. It labels whether the input and the output each cover the target mechanism (covered, partial, uncovered, unknown), citing artifact text. A reasoning node’s input covers only if it already contains the candidate. • Advance (program). Covered output moves down-stream; covered input with uncovered output is the breakpoint; uncovered input moves upstream; unknown 
+
+or incomplete records stop the search. If a merge node drops a candidate formed upstream, the breakpoint is that merge node. • Result. Each breakpoint carries a failure type (§2.1: scope omission, candidate not formed, handoff loss, rea-soning misjudgment, plus "judged correctly but not col-lected"), aggregated by step and type for the proposer (§4.3). 
+
+Backward tracing (stable hits): follow IDs to the earli-est producer, without a model call. 
+
+• Match. Starting from the matched report’s ID, look for the same ID or verbatim identical text in parent outputs and continue upstream while found; only fields are com-pared, with no semantic judgment. • Follow only parents containing the ID. A node may read several parents; a parent whose output lacks the ID never carried this candidate. • Protected set. The earliest node reached is the source; the sources of all stable hits form the protected set Φt,and edits touching Φt must pass the regression check in §4.4. 5Table 1: Two layers of workflow modification actions in Shuttle (text/field edits and graph-structure edits). Layer Basic Modification Actions Common Combinations & Role Text edit fragment ,
+
+add/delete fragment , edit prompt , edit schema field add refinement :smallest-magnitude prompt and output-field edits Graph Topology add node , delete node , rewire edge ,
+
+edit execution policy split step , add parallel lane , add verification ,
+
+change granularity , merge steps 
+
+4.3 Workflow revision, experience log, and generality blind review 
+
+Shuttle separates where a step failed from how to revise it 
+
+with three mechanisms (Figure 1 Steps 4–5): 1. Information isolation and experience log. Attribution results are aggregated by step and failure type, stripping project names, identifiers, source, and GT details; the proposer sees only step-level bottlenecks and past suc-cesses and failures from the experience log. 2. Task decomposition and progressive refinement. The proposer improves the workflow by splitting steps and adding intermediate evidence rather than stacking bug checklists into one node; edits fall into a text layer and a graph layer (Table 1). 3. Generality blind review. The hard invariant is that 
+
+evolution may only revise how to audit , never what bug to find . Independent blind review drops edits car-rying project- or case-specific traits; surviving conflict-free edits Et form Gcand  
+
+> t
+
+= Gt ⊕ Et for evaluation on 
+
+Dtrain .
+
+4.4 Local pruning and selection 
+
+When a round merges several edits e ∈ Et, a higher total can still hide useless or harmful ones. The node provenance ledger intersects the nodes each final report passed through with each edit’s V (e) (Figure 2B), assigning hits and choos-ing how to remove edits as in Table 2. The ledger gives own-ership, not causation, so it is used directly only when edits separate cleanly. The pruned G∗ 
+
+> t
+
+is evaluated on Dtrain and judged on C/H/M recall, Φt stability, union coverage, and cost: if it passes, Gt+1 ← G∗ 
+
+> t
+
+; otherwise Gt is kept. Outcomes go into the experience log. 
+
+Table 2: Hit assignment and edit removal rules of the node prove-nance ledger. Step Case Handling Assign Hit intersects one edit Exclusive to that edit; counts toward its net gain Assign Hit intersects several edits Shared/unassigned; credited to no single edit Assign Hit intersects no edit Baseline Assign Old hit lost in the new version Look up the nodes of the old hit; each edit that modified one of them is charged one loss Remove Edits separable along dependency edges (e.g., 
+
+G3, G 6, G 7, G 8)Drop edits with net gain 
+
+≤ 0 or Φt regressions directly Remove Edits share a node or are coupled (e.g., G0 → G1)Freeze upstream caches and rerun Gcand  
+
+> t
+
+vs. 
+
+Gcand  
+
+> t
+
+\ { e} locally 
+
+Algorithm 2 One round of evolution 
+
+Input: Gt, evaluated run records, modification actions, generality constraints, and experience log  
+
+> 1:
+
+Execute Gt across Dtrain (or reuse version-matched records from the prior round)  
+
+> 2:
+
+Expand dependency graph Grun (Gt, p, r ), logging content hashes and match outcomes  
+
+> 3:
+
+Stratify GTs by k-run hit count h ∈ { 0, . . . , k } (k = 3 ) and run bidirectional graph attribution on Grun via deterministic in-dexing plus per-GT local search to localize miss bottlenecks and lock Φt 
+
+> 4:
+
+Aggregate stage-level process bottlenecks and generate candi-date edits guided by task decomposition, progressive refine-ment, and the experience log  
+
+> 5:
+
+Apply generality blind review; merge conflict-free edits 
+
+Gcand  
+
+> t
+
+= Gt ⊕ Et and evaluate on Dtrain  
+
+> 6:
+
+Prune edits with net gain ≤ 0 or Φt regressions directly from the node provenance ledger (or freeze compatible upstream caches for paired leave-one-out reruns Gcand  
+
+> t
+
+\ { e} when edits are cou-pled) to obtain G∗ 
+
+> t
+> 7:
+
+Evaluate retained G∗ 
+
+> t
+
+on Dtrain , decide acceptance ( Gt+1 ←
+
+G∗ 
+
+> t
+
+or retain Gt), and update the experience log 
+
+Output: Gt+1 and its evaluated records 
+
+## 5 Implementation 
+
+The system has three layers: Loom , a vulnerability-agnostic multi-agent runtime that parses read-write interfaces, sched-ules concurrent calls, and persists artifacts; LucidScan , the auditing workflow; and Shuttle , which runs attribution, pro-posal, blind review, and pruning offline only, so the finalized 
+
+G8 runs directly on Loom. Each of G0’s three steps becomes one layer of G8 (Figure 3): • Layer 1 (decomposition). Extract design expectations from docs and comments and align them to functions; partition state-sharing review units and bring ungrouped functions back into scope. 6Layer 1: Spec Alignment & Review Unit Scoping Layer 2: Four Parallel Candidate & Refinement Lanes (Box = Artifact, Edge = Agent Op) Layer 3: Merge & Per-Candidate Verdict                                                           
+
+> Legend: [ Outer Box ] = G8 Declarative Artifact (with schematic structure inside) ──[ Op Label ]──► = Agent Step - - ► = Alignment / re-check loop
+> Project Source & Docs Aligned Design Spec List Entries & State Units Unified Review Package Base Threat Candidates Follow-Up Question List Verified Q&A Findings Diff & Coverage Record Cross-Unit Findings Formula & Bound Pack Boundary Findings Unified Candidate Pool Final Audit Report
+> State U1 State U2
+> isolated
+> cross-unit matrix
+> f1 f2 f3 f4 f5 f6
+> README /NatSpec /Docs
+> Rule 1 -> f1,f2 (admin fee) Rule 2 -> f3 (withdraw <= bal)
+> f1 f2 f3 f4 f5 f6
+> U1:f1|f2 U2:f3|f4|f5 +f6
+> Aligned specs + caller/callee pairs
+> #1 Access check #2 State / flow #3 Ext. calls
+> ?Q1 ?Q2 ?Q3 Q1+excerpt Q2+excerpt
+> f1 f2 (missed)
+> s=x*S/A
+> S=0x=max 0/max fail path
+> #1 ──────── #2 ──────── #3 ──────── #4 ────────
+> #1 ──── Yes
+> #2 ──── No
+> #3 ──── Yes
+> Extract & map specs Split & group by state Recover iso + call ends Per-unit main threat scan Plan open questions Answer, excerpt & align Compare paired units Challenge & state matrix Derive formulas & conds Eval at 0 / extremes Merge & dedup Per-candidate source verdict
+
+Figure 3: Hierarchical workflow architecture of LucidScan G8 evolved from G0’s three-step baseline. Each of G0’s three steps expands into a workflow layer with internal sub-workflows: Layer 1 extracts design expectations from docs and partitions review units; Layer 2 runs four parallel candidate and refinement sub-workflows; Layer 3 aggregates candidates, verifies substituted boundaries per candidate, and emits findings. 
+
+• Layer 2 (modeling). Run four parallel lanes: main threat modeling; supplementary inquiry (plan questions, answer independently, check alignment); unit compari-son with a relation matrix; and condition derivation with boundary evaluation. • Layer 3 (reasoning). Merge and deduplicate candidates from all lanes, then judge each with concrete value sub-stitution and source evidence. 
+
+## 6 Evaluation 
+
+This section answers the four research questions of §1. Mfull 
+
+is the full §4 method; Mweak is the early weakly constrained pilot; Mguide , Mtrace , and Mmiss are ablations. 
+
+6.1 Dataset and evaluation protocol 
+
+The early Mweak pilot (§6.3) evolved on a chronologically collected project set and reached high recall on token con-tracts but dropped sharply on lending and vault protocols. 
+
+Mfull therefore uses a rebuilt benchmark of 23 real projects from 2026 Sherlock and Yieldoor audit contests and unpub-lished internal audits; GTs are the issues accepted by each project team in its final audit report. Following PropertyGPT [8], we cluster source embeddings of 311 deduplicated con-tracts with Affinity Propagation into 10 protocol clusters (Ap-pendix Figure 8) and split by repository into 10 training projects (covering 8 clusters) and 13 validation projects (Ta-ble 3); the remaining settings are in Table 4. 
+
+Table 3: Protocol-type clustering of the 23 benchmark projects by source-code similarity (10 clusters) and the 10/13 train–validation split (203 training GTs with 79 C/H/M; 254 validation GTs with 114 C/H/M). Cluster & Category Projects (Train / Val) 
+
+C0 Token Sale & Vesting Aqualux / — 
+
+C1 Staking Proxy — / Bankroll 
+
+C2 NFT Lending & Liquidation Realworld / Gondi 
+
+C3 LST & Strategy Vaults — / Hann, Very Liquid Vaults 
+
+C4 NFT Market & Bonding Phi / Idols NFT 
+
+C5 Staking & Distribution Money, Starlinkclaw / Ncoin 
+
+C6 DEX, Gauges & Routers Appex, ParagonDEX / Aimeta, Uni_ai, WooFi 
+
+C7 Mining & Token Steel / — 
+
+C8 Meme Token & Distributor Upepe / — 
+
+C9 AMM Hooks & Leverage Yieldoor / Bunni, Frgmnt, Morpho, Revert 
+
+Total 10 Train (8/10) / 13 Val 
+
+6.2 RQ1: Detection Effectiveness, Generaliza-tion, and Scan Cost 
+
+Question. How much does multi-round evolution improve LucidScan’s recall and coverage, how does G8’s cross-project recall compare with external baselines, and what is its per-scan API cost? 
+
+Training. Eight rounds raise C/H/M per-project average recall from 28.7% to 82.1%, with a 1.1 pp three-run spread at 
+
+G8 (Figure 4, Appendix Table 10). 
+
+Validation. With the same model, G8 raises C/H/M per-project average recall from 28.6% ( G0) to 70.3% (11 projects 7Start (G0)Round 1 (G1)Round 2 (G2)Round 3 (G3)Round 4 (G4)Round 5 (G5)Round 6 (G6)Round 7 (G7)Round 8 (G8)External Tools 
+
+020 40 60 80 
+
+> Coverage / Recall (%)
+> External (Val)
+> 70.3
+> Pashov (Sonnet) 44.3% Codex Security (Terra) 31.9% Pashov (Luna) 24.4% Codex Security (Luna) 8.3%
+> 52.5 71.3 72.2
+
+Mfull Constrained Evolution (Luna high, with Coverage Range & External Tools) 
+
+Mfull Training Coverage Range (min –max) 
+
+Mfull Training Average Coverage 
+
+Mfull Validation Average Coverage 
+
+Mfull Validation Union Coverage 
+
+G8 validation 3-run mean (main result) External Audit Tools (13 Val Projects)  
+
+> 28.7 42.1 58.7 61.9 64.1 68.5 71.6 82.1 77.6 Val G0: 28.6%
+
+Figure 4: Training trajectory of Mfull (G0–G8) under Luna high (3-run mean and min–max band over 10 training projects; the final G8
+
+detects 64/79 C/H/M GTs in the three-run union), alongside the paired validation G0 baseline (28.6%, 3-run mean), matched 2-run validation means for G6–G8, the final G8 3-run validation mean of 70.3% (star), and single-run external baselines. 
+
+Table 4: Experimental settings: GT scale, runs, optimization target, selection basis, and models per role. Setting Value GT scale Train 203 (79 C/H/M); validation 254 (114 C/H/M) Runs Train: 3 per version; validation: 3 for G0 and G8, 2 for G6 and 
+
+G7; external baselines: 1 with default settings Optimization target Attribution, proposal, and selection target C/H/M issues only Version selection Training results only; validation plays no part Scanning model Luna high (shared by G0, G8,and Pashov Luna) Attribution & proposal Sol medium ; proposer isolated from blind review Root-cause judge Sol high , tool-blinded [13]; a heterogeneous model agrees on 58 of 60 stratified samples (κ = 0 .933 )Runtime Up to 8 concurrent agents, 40-minute timeout, 1 retry; separate cache per run 
+
+improve, 2 tie), and three-run union coverage from 36.8% to 78.9%, above every external tool (Table 5). On the 5 projects evaluated by KnowDit [5], counting all severities, G8 reaches P0       
+
+> P1
+> P2
+> P3
+> P4
+> P5
+> Aimeta Steel Revert Morpho
+> 20 40 60 80 100
+> Security Recall (%)
+> 25.2% 56.0% 73.2% 79.6% 86.9% 88.5%
+> 96% 87% 42% 31%
+> 63.9%
+> Dev ( P0P5)P5Validation (4 proj)
+> RQ2: Mweak Dev Climb vs. Validation Divergence
+> Dev Split (10 proj, 226 GTs)
+> P5Validation Projects Val Avg 63.9% (Pooled 52.9%)
+
+Figure 5: Weakly constrained Mweak development recall across 
+
+P0–P5 (left) and P5 transfer on four validation protocols (right), illustrating sharp cross-protocol divergence. 
+
+61.9% and KnowDit 24.9%. 
+
+Cost. G8 costs USD 4.92 in direct API spend per project per run (Appendix Table 11). 
+
+Summary (RQ1). With the same model, evolution lifts validation C/H/M recall from 28.6% to 70.3%, above all ex-ternal tools. 
+
+6.3 RQ2: Generalization lessons from weakly constrained evolution ( Mweak )
+
+Question. In early weakly constrained evolution ( Mweak )without generality blind review, what cross-project diver-gence and token inflation emerge? 
+
+Mweak ran on a separate chronologically collected set of 8Table 5: Per-project C/H/M recall across all 13 validation benchmark projects ( G0 and G8: 3-run mean; external baselines: default single pass; row-wise maximums bolded; † KnowDit evaluated on 5 validation projects under all-severity ground truth; its Hann run hit the USD 400 budget cap). Project (C/H/M, All) G0
+
+(C/H/M) 
+
+Mfull G8
+
+(C/H/M) Pashov (Son.) Pashov (Ter.) Pashov (Luna) CS (Terra) CS (Luna) KnowDit Aimeta (5, 17) 47% 80% 80% 80% 0% 60% 0% —Bankroll (3, 5) 33% 67% 33% 67% 67% 33% 0% —Bunni (1, 1) 0% 0% 0% 0% 0% 0% 0% —Frgmnt (17, 31) 20% 73% 59% 41% 6% 29% 6% 48% Gondi (37, 37) 13% 67% 49% 35% 16% 32% 5% 27% Hann (2, 8) 17% 100% 0% 0% 0% 0% 0% 13% Idols NFT (3, 3) 44% 89% 100% 100% 100% 67% 33% —Morpho (7, 58) 0% 38% 14% 0% 14% 0% 0% 10% Ncoin (21, 46) 41% 86% 33% 24% 14% 29% 14% —Revert (13, 19) 8% 49% 8% 8% 0% 15% 0% 26% Uni_ai (2, 25) 100% 100% 100% 100% 100% 50% 50% —Very Liquid Vaults (2, 3) 17% 100% 100% 100% 0% 100% 0% —WooFi (1, 1) 33% 67% 0% 0% 0% 0% 0% —
+
+Per-Proj Avg 28.6% 70.3% 44.3% 42.7% 24.4% 31.9% 8.3% 24.9% †
+
+10 development projects (226 security GTs) and 4 validation projects. Five rounds lift development recall from 25.2% to 88.5% while per-project scan tokens grow 26.6 × (Figure 5, left). On validation, token protocols stay high ( Aimeta 96%, 
+
+Steel 87%) while Revert (42%) and Morpho (31%) drop, for a 63.9% per-project average (52.9% pooled; Figure 5, right). 
+
+Summary (RQ2). Evolution without blind review climbs on the development set but brings 31%–96% cross-project divergence and 26.6 × token inflation, which led Mfull to add case-stripped handoffs, generality blind review, and a protocol-diverse split. 
+
+6.4 RQ3: Core mechanism ablation, local pruning, and provenance comparison 
+
+Question. In the early-round ablation window, how do the full configuration and the simplified ablations perform? How do the node-level pruning decisions on G3 and G7 fare in re-runs? 
+
+(1) Early-round component ablation. The four configu-rations share data, scanning, and judging models and remove components step by step from the full one (Table 6). The three graph-free configurations cannot use the ledger and ad-vance from each round’s merged output; whole-round roll-back never occurred in eight rounds. The full configuration keeps rising while all three ablations fall back within the early window (Figure 6). 
+
+(2) Version adoption across eight rounds. Three rounds adopt every edit and five remove some, lifting training hits from 64 to 182 (Table 7, Appendix Figure 9). 
+
+(3) Plain-log versus graph decisions. We package G2 →
+
+G3 and G6 → G7 twice each: a plain-log bundle with fi-nal finding text, total scores, and execution traces (the same attribution input as Mguide ), and a graph bundle that adds ar-Start (G0)Round 1 (G1)Round 2 (G2)Round 3 (G3)Round 4 (G4)     
+
+> 20 30 40 50 60 70
+> C/H/M Average Coverage (%)  Common Complete Window ( G0–G3)
+> 28.7
+> 61.9 64.1
+> 40.0 24.2 18.8
+> 42.1
+> 37.6 33.9
+> 24.5
+> 22.1
+> RQ3: Component Ablation — Training Coverage Across Attribution & Guidance
+> Mfull Provenance-Graph Attribution + Guidance (Full Shuttle)
+> Mguide Trace Attribution + Guidance (No Graph)
+> Mtrace Trace Attribution (No Guidance)
+> Mmiss Miss-Only Attribution (No Guidance)
+
+Figure 6: Early-round C/H/M per-project average recall over G0–
+
+G4 (3-run mean per project; shaded: common G0–G3 window). The full configuration ( Mfull ) keeps rising, whereas the three sim-plified ablations all fall back. 
+
+tifact read-write edges and the node provenance ledger. Two isolated, identically configured analyst agents that differ only in this input decide independently (Figure 7, Table 8). The plain-log agent rolled back everything on G3 and adopted everything on G7; the graph agent adopted partially by the ledger, and both re-runs support its decisions. 
+
+Summary (RQ3). The full configuration keeps climbing in early rounds while the ablations fall back; ledger-guided removal lifts G3 from 122 to 136 hits and, on G7, dropping two zero-gain edits reaches 173 hits with all damaged stable hits restored. 
+
+6.5 RQ4: Real-world audit contest evaluation 
+
+Question. On a live real-world smart contract audit con-test, how many organizer-confirmed vulnerabilities does the evolved LucidScan workflow report, and how does it rank? 
+
+Results. Beyond offline benchmarks, we deployed the evolved workflow in an anonymized live public audit contest concluded in November 2026 (896 submitting researchers, 9Table 6: Early-round ablation: composition of the four configurations and training C/H/M per-project average recall over G1–G4 (G0 is 28.7% for all; Mguide runs only through G3). Config Provenance graph Decomp./refinement guidance Attribution input G1 G2 G3 G4
+
+Mfull Yes Yes Dependency graph 42.1% 58.7% 61.9% 64.1% 
+
+Mguide — Yes Execution trace 33.9% 31.3% 18.8% —
+
+Mtrace — — Execution trace 37.6% 38.7% 40.0% 24.2% 
+
+Mmiss — — Misses only 30.0% 26.4% 24.5% 22.1% 
+
+Table 7: End-to-end progression across all eight evolution rounds ( G0 → G8), separating pooled C/H/M total hits (across all 79 GTs × 3runs = 237) and their net gain from equal-weighted per-project average recall (matching Figure 4), its net gain, and adoption decisions.                                                                                                
+
+> Round Total C/H/M Hits (/237) Hit ∆Per-Proj Avg Recall Recall ∆Decision
+> G0→G164 →92 +28 28.7% →42.1% +13.4% Partial adoption (3/7 kept)
+> G1→G292 →116 +24 42.1% →58.7% +16.6% Full adoption (3/3 kept)
+> G2→G3116 →136 +20 58.7% →61.9% +3.2% Partial adoption (2/3 kept)
+> G3→G4136 →139 +3 61.9% →64.1% +2.2% Full adoption (2/2 kept)
+> G4→G5139 →147 +8 64.1% →68.5% +4.4% Full adoption (3/3 kept)
+> G5→G6147 →153 +6 68.5% →71.6% +3.1% Partial adoption (2/6 kept)
+> G6→G7153 →173 +20 71.6% →77.6% +6.0% Partial adoption (2/8 kept)
+> G7→G8173 →182 +9 77.6% →82.1% +4.5% Partial adoption (4/8 kept, final)
+
+Table 8: Decisions of the plain-log and graph analyst agents on G3 and G7, with re-run results (training C/H/M total hits out of 237; the all-merged column is the exam paired with the G6 baseline; re-runs use 10 projects × 3 runs). Round All merged Plain-log decision Graph decision (ledger net gain) Re-run (10 projects ×
+
+3 runs) 
+
+G2 → G3 116 → 122 Roll back all Drop threat-model rewrite ( −14); keep question planner (+18) and condition derivation (+2) 122 → 136 
+
+G6 → G7 147 → 154 Adopt all Drop comparison rewrite and unit merging (both 0; they broke 2 stable 3/3 hits and dropped 1 critical bug from 2/3 to 0/3); keep catalog modeling (+6) and function evaluation (+1) Pruned: 173; damaged hits all restored 
+
+USD 50,000 prize pool, 72 confirmed scored H/M clusters, and 452 confirmed clusters across all severities; project and platform names withheld). Because LucidScan is an up-stream discovery workflow, live submissions paired it with scope filtering against contest rules, deduplication, and proof-of-concept verification. Out of 84 submitted findings, 78 were confirmed valid (92.9% validity, 6 rejected), covering 74 distinct clusters (#2 overall). As Table 9 shows, the work-flow found 6 of 8 confirmed High-severity issues (75.0%, tied #1 overall) and 28 of 64 Medium-severity issues (43.8%, tied #2 overall), totaling 34 of 72 scored H/M clusters (47.2%, #2 overall), and finished #3 overall on the final leaderboard (7.24 points, USD 1,136). 
+
+Anonymized case study. One confirmed High-severity finding (reported by only 13 of 896 researchers) involved an automated range-rebalancing hook attached to a lending-backed liquidity pool. Because the hook allowed repeated re-balancing triggers within a single transaction without bound-ing cumulative state drift, any unprivileged swapper could repeatedly cross the trigger range and drain 14%–34% of LP position value within 10 transactions, as verified by a mainnet-fork PoC. Surfacing this flaw required tracking multi-step state updates across the swap callback and rebal-
+
+Table 9: Results on an anonymized live public audit contest con-cluded in November 2026 (896 submitting researchers, USD 50,000 prize pool; project and platform names withheld; #3 overall leader-board finish with 7.24 points).                             
+
+> Severity Found Total Recall Rank (896) High 6875.0% Tied #1 Medium 28 64 43.8% Tied #2
+> Scored H/M 34 72 47.2% #2 overall
+> Low 24 151 15.9% #3 overall Info 16 229 7.0% Tied #6
+> All confirmed clusters 74 452 16.4% #2 overall
+
+ancing module while checking repeated boundary crossings, matching the cross-unit interaction and numeric boundary steps evolved into G8.
+
+Summary (RQ4). On an anonymized live public audit contest with 896 researchers concluded in November 2026, the evolved workflow tied for #1 in High-severity recall (6/8, 75.0%), ranked #2 in scored H/M clusters (34/72, 47.2%) with 92.9% validity (78/84), and finished #3 overall. 10 (A) Case 1: Negative-Impact Drag ( G2 → G3)     
+
+> Base 116: all 3 edits score 122 (+6); dropping −14 edit reaches 136 (+20)
+> Upstream Cached: Decompose / Entry List / Review Units
+> Threat-Model Rewrite Question Planner Cond. Derivation
+> Merge & Reason → All 3: 122 |Drop Rewrite Only: 136 (+14 saved)
+> Plain-Trace Blind Test → Full Rollback (discards +18/+2 gains)
+> Quote: "The plain log does not record which workflow node generated each candidate, making it impossible to distinguish which edit caused the losses."
+> Graph-Attribution Blind Test → Partial Adoption (drop −14 → 136)
+> Quote: "Artifact edges isolate the exact 3-node ledger (−14, +18, +2), pinpointing Threat-Model Rewrite as the sole drag; dropping it recovers +14."
+> Trace: −2 Graph: −14 (drop)
+> Trace: 0 Graph: +18 (keep)
+> Trace: −1 Graph: +2 (keep)
+
+(B) Case 2: Mixed Gain with Zero-Gain Churn ( G6 → G7)     
+
+> Base 147: 4 edits reach 154 (+7), but last two add 0 net gain
+> Upstream Cached: Decompose / Entry List / Review Units
+> Spec Catalog Func. Eval. Comp. Rewrite Unit Merging
+> Merge & Reason → Total 154 (147 + 6 + 1 + 0 + 0 = 154, net +7)
+> Plain-Trace Blind Test → Full Adoption (imports 0-gain churn)
+> Quote: "34 of 37 changed records (92%) lack node cues; from the plain log alone there is no conclusive evidence to safely drop any edit."
+> Graph-Attribution Blind Test → Partial Adoption (keep +6,+1 → G7)
+> Quote: "Ledger splits +6, +1, 0, 0; Unit Merging shrinks regular units from 4,376 to 3,158 and breaks 2 stable hits; safely drop both zero-gain edits."
+> Trace: +1 Graph: +6 (keep)
+> Trace: +4 Graph: +1 (keep)
+> Trace: +1 Graph: 0 (drop)
+> Trace: +1 Graph: 0 · −2 stab (drop)
+
+Figure 7: Architecture-based comparison of Graph Attribution (exact node ledger) vs. Plain-Trace Attribution (text-semantics guess) on the two isolated partial-adoption rounds: (A) G2 → G3 under negative drag and (B) G6 → G7 under mixed gain. Each panel shows per-node credit badges alongside verbatim quotes and adoption decisions of the two isolated analyst agents. 
+
+## 7 Related Work 
+
+Our work relates to three lines of research: LLM-based smart contract auditing, agent self-construction and workflow evo-lution, and runtime security-agent adaptation. 
+
+LLM-based smart contract auditing. GPTScan [12] combines LLMs with static analysis to match predefined vul-nerability types. PropertyGPT [8] uses source retrieval to guide LLMs in generating security properties for formal veri-fication. KnowDit [5] builds a knowledge graph from histor-ical audit reports to generate project-specific audit specifica-tions and PoC test scaffolds. Rather than attaching a historical vulnerability knowledge base or generating project-specific specifications, Shuttle evolves the structure and general re-view steps of the upstream discovery workflow offline, then evaluates the frozen workflow by ground-truth root-cause re-call. 
+
+Agent self-construction and workflow evolution. ADAS [3] and DGM [16] search agent implementations in code space, while AFlow [17] optimizes workflows with Monte Carlo tree search over end-to-end execution scores. Harness 2
+
+[15] runs a “Propose–Probe–Compose” loop from end-to-end task evaluations, and AgentFlow [6] diagnoses and rewrites a typed agent graph from target runtime feedback. In vulnera-bility detection, EvoHunt [13] and MetaVul [1] evolve work-flows and procedural knowledge via multi-agent reflection or paired vulnerable-and-patched function feedback. These methods update workflows primarily from end-to-end scores or full run logs. Shuttle instead expands an instance-level ar-tifact read-write dependency graph, generates proposals from stage-level bottlenecks with project source code and GTs iso-lated, and filters merged edits using a node-level provenance ledger and local re-runs. 
+
+Security-agent evolution and constrained self-improvement. CyberEvolver [2] runs per-target population evolution at execution time for CTF and penetration testing. RRSI [14] curbs overfitting in self-improvement through proposal constraints, case-specific screening, and structural pruning. Shuttle targets cross-project smart contract auditing, combining generality blind review with bidirectional attri-bution and protected-set verification on the run dependency graph. 
+
+## 8 Discussion and Limitations 
+
+Our evaluation has three main limitations: 1. LLM judge. Attribution uses Sol medium and root-cause matching relies on automatic Sol high 
+
+judgments. Section 6.1 reports an independent heterogeneous-model audit of 60 stratified root-cause judgments against contract source code (58/60 agree-ment, κ = 0 .933 ); larger-scale blind annotation by hu-man security experts remains future work. 2. Single full evolution trajectory. Three runs of each frozen version measure single-audit sampling variance. Because of the API cost of a full evolution cycle, we ran one complete mainline trajectory from G0 to G8.3. Downstream filtering. Downstream severity filtering, cross-report clustering, and automated PoC validation are outside this paper’s scope and remain future work. 11 9 Conclusion 
+
+We presented Shuttle, a constrained workflow-evolution sys-tem for smart contract auditing. Through provenance-graph attribution, Shuttle locates where candidate clues are lost, traces where existing hits originate, and filters merged ed-its with a node provenance ledger while generating general workflow revisions with project source code and ground truth isolated. Our evaluation supports four conclusions. First, un-der the same base model on 13 validation projects not used in 
+
+Mfull evolution, the evolved LucidScan G8 raises per-project average C/H/M recall from 28.6% at G0 to 70.3%, above Pashov and Codex Security under their default settings, at USD 4.92 direct API cost per validation project per run. Sec-ond, the weakly constrained pilot Mweak reaches 88.5% de-velopment recall without generality blind review, but incurs a 26.6 × inflation in per-project scan tokens and a 31%–96% validation divergence. Third, in the early-round ablation win-dow, the full configuration keeps climbing while all three graph-free ablations regress; on G3 and G7, removing nega-tive or stability-harming edits by the ledger restores total hits or stable hits. Fourth, on an anonymized live public audit contest with 896 researchers concluded in November 2026, the evolved scanner tied for #1 overall in High-severity re-call (6/8, 75.0%), ranked #2 overall in scored H/M clusters (34/72, 47.2%) with 92.9% submission validity (78/84), and finished #3 overall. 
+
+## References 
+
+[1] Ira Ceka, Arnav Garg, Ryan Lutz, Ting Zhang, Ratnadira Widyasari, Gail Kaiser, and Baishakhi Ray. MetaVul: Agentic harness discovery for vulnerability detection, 2026. arXiv:2610.40721. [2] Yihe Fan, Changyi Li, Lichen Xu, Xudong Pan, Jiarun Dai, Hong Geng, and Min Yang. CyberEvolver: Struc-tured self-evolution for cybersecurity agents on the fly, 2026. arXiv:2605.26195v2. [3] Shengran Hu, Cong Lu, and Jeff Clune. Automated design of agentic systems. In International Conference on Learning Representations (ICLR) , 2025. [4] Tushar Khot, Harsh Trivedi, Matthew Finlayson, Yao Fu, Kyle Richardson, Peter Clark, and Ashish Sabharwal. Decom-posed prompting: A modular approach for solving complex tasks. In International Conference on Learning Representa-tions (ICLR) , 2023. [5] Ziqiao Kong, Wanxu Xia, Chong Wang, Yi Lu, Pan Li, Shao-hua Li, Zong Cao, and Yang Liu. Knowdit: Agentic smart contract vulnerability detection with auditing knowledge sum-marization, 2026. arXiv:2603.26270. [6] Hanzhi Liu, Chaofan Shou, Xiaonan Liu, Hongbo Wen, Yanju Chen, Ryan Jingyang Fang, and Yu Feng. Synthesiz-ing multi-agent harnesses for vulnerability discovery, 2026. arXiv:2604.20801. [7] Nelson F. Liu, Kevin Lin, John Hewitt, Ashwin Paranjape, Michele Bevilacqua, Fabio Petroni, and Percy Liang. Lost in the middle: How language models use long contexts. Transac-tions of the Association for Computational Linguistics (TACL) ,12:157–173, 2024. [8] Ye Liu, Yue Xue, Daoyuan Wu, Yuqiang Sun, Yi Li, Miaolei Shi, and Yang Liu. PropertyGPT: LLM-driven formal verifi-cation of smart contracts through retrieval-augmented property generation. In 32nd Annual Network and Distributed System Security Symposium (NDSS) , 2025. [9] Ming Ma, Jue Zhang, Fangkai Yang, Yu Kang, Qingwei Lin, Saravan Rajmohan, and Dongmei Zhang. DoVer: Intervention-driven auto debugging for LLM multi-agent sys-tems, 2025. arXiv:2512.06749. [10] Aman Madaan, Niket Tandon, Prakhar Gupta, Skyler Hal-linan, Luyu Gao, Sarah Wiegreffe, Uri Alon, Nouha Dziri, Shrimai Prabhumoye, Yiming Yang, Shashank Gupta, Bodhisattwa Prasad Majumder, Katherine Hermann, Sean Welleck, Amir Yazdanbakhsh, and Peter Clark. Self-Refine: Iterative refinement with self-feedback. In Advances in Neural Information Processing Systems (NeurIPS) , volume 36, pages 2019–2038, 2023. [11] OWASP Foundation. OWASP code review guide, version 2.0. https://owasp.org/ www-project-code-review-guide/ , 2017. [12] Yuqiang Sun, Daoyuan Wu, Yue Xue, Han Liu, Haijun Wang, Zhengzi Xu, Xiaofei Xie, and Yang Liu. GPTScan: Detecting logic vulnerabilities in smart contracts by combining GPT with program analysis. In Proceedings of the IEEE/ACM 46th Inter-national Conference on Software Engineering (ICSE) , pages 1–13, 2024. [13] Ziyue Wang, Cheuk Wang Maurice Ng, Chenchen Yu, Strick Sheng, Kaihua Qin, and Liyi Zhou. Transferable self-evolving playbooks for agentic security auditing, 2026. arXiv:2606.16420. [14] Peng Xia, Rujun Han, Zifeng Wang, Yanfei Chen, Yufan Zhuang, Yoonho Lee, Chengsong Huang, Han Yu, Zhongy-ing CuiZhu, Yifei Ming, Huaxiu Yao, Burak Gokturk, Tomas Pfister, and Chen-Yu Lee. RRSI: Regularized recursive self-improvement of agent harnesses, 2026. arXiv:2609.24972v3. [15] Ruiyao Xu, Yanfei Chen, Zhongying CuiZhu, Bhavana Dalvi Mishra, Yifei Ming, Han Yu, Rujun Han, Chen-Yu Lee, and Tomas Pfister. Harness 2: Recursive agent harnessing for an open world, 2026. arXiv:2610.14224. [16] Jenny Zhang, Shengran Hu, Cong Lu, Robert Lange, and Jeff Clune. Darwin Gödel machine: Open-ended evolution of self-improving agents, 2025. arXiv:2505.22954. [17] Jiayi Zhang, Jinyu Xiang, Zhaoyang Yu, Fengwei Teng, Xiong-Hui Chen, Jiaqi Chen, Mingchen Zhuge, Xin Cheng, Sirui Hong, Jinlin Wang, Bingnan Zheng, Bang Liu, Yuyu Luo, and Chenglin Wu. AFlow: Automating agentic workflow gen-eration. In Proceedings of the International Conference on Learning Representations (ICLR) , 2025. [18] Shaokun Zhang, Ming Yin, Jieyu Zhang, Jiale Liu, Zhiguang Han, Jingyang Zhang, Beibin Li, Chi Wang, Huazheng Wang, Yiran Chen, and Qingyun Wu. Which agent causes task fail-ures and when? On automated failure attribution of LLM multi-agent systems. In Proceedings of the 42nd International Conference on Machine Learning (ICML) , volume 267, pages 76583–76599, 2025. 
+
+12 MDS 1 · Stress 0.24 MDS 2    
+
+> Source-Code Affinity Propagation Clustering of 23 Projects (10 Clusters, 8/10 Train Covered) 311 deduplicated business contracts/libraries · length-weighted chunks · cosine distance · MDS Training Split (10 projects) Validation Split (13 projects)
+> Very Liquid Vaults Steel Phi Idols NFT Hann Morpho Aimeta Gondi ParagonDEX Money Frgmnt Revert Yieldoor Uni_ai Starlinkclaw WooFi Bunni Appex Ncoin Bankroll Realworld Aqualux Upepe
+
+Figure 8: Affinity Propagation clustering of the 23 benchmark projects (311 deduplicated contracts and libraries, 10 clusters). Filled circles denote the 10 training projects, hollow circles denote the 13 validation projects, and colors distinguish clusters. [19] Kunlun Zhu, Zijia Liu, Bingxuan Li, Muxin Tian, Yingxuan Yang, Jiaxun Zhang, Pengrui Han, Qipeng Xie, Fuyang Cui, Weijia Zhang, Xiaoteng Ma, Xiaodong Yu, Gowtham Ramesh, Jialian Wu, Robert Tang, Zicheng Liu, Heng Ji, Pan Lu, James Zou, and Jiaxuan You. Where LLM agents fail and how they can learn from failures, 2025. arXiv:2509.25370. 
+
+## A Reproducibility Details 
+
+A.1 Edit scope and reproducibility artifacts 
+
+Node-content edits affect prompt fragments, fields, and out-put contracts. Graph edits add or remove nodes, connections, or execution policies. All edits require dependency, schema, and final-output compatibility checks. Each round retains application snapshots, proposal inputs, candidate edits, reviews, merge manifests, scan records, and blind-label mappings. Stage-level process bottleneck sum-maries and the experience log are tied to concrete versions. Final G8 incorporates a cross-unit relation matrix, concrete boundary evaluation, documentation-to-function expectation alignment, and explicit forwarding of key expressions and ex-treme values. 
+
+A.2 Validation projects and repetitions 
+
+Validation projects are Aimeta, Bankroll, Bunni, Frgmnt, Gondi, Hann, Idols NFT, Morpho, Ncoin, Revert, Uni_ai, Very Liquid Vaults, and WooFi. Figure 8 visualizes the 2D Affinity Propagation clustering of the 23 benchmark projects (311 deduplicated contracts and libraries). On validation, both paired baseline G0 and final G8 run three passes as main validation results, while G6 and G7 run two passes each (Fig-ure 4 plots the paired G0 baseline and matched two-pass val-idation trajectory alongside the full three-pass G8 outcome). The main training comparison uses three runs per version. Critical/high/medium denominators are 79 per training run and 114 per validation run. 
+
+A.3 Detailed Mfull evolution rounds 
+
+Figure 9 shows the full eight-round evolution loop from G0
+
+to G8, Table 10 lists every Mfull evolution round from G0
+
+through final G8, and the inline table below gives the com-plete selection record of the candidate versions for G6 → G7
+
+in recall and protected-set stability. 
+
+Candidate (G6 → G7)C/H/M Hits (/237) Protected Set Φt
+
+Stability Rule Decision Paired base G6 147 ≥ 2-pass: 49; 3/3 stable: 38 Prior baseline Alt. 4-edit batch 145 ( −2) Stable hits regressed 
+
+Reject batch 
+
+(negative gain) Figure 7(B) 4-edit batch 154 (+7) 3/3 stalled (2 dropped 3 →2; 1 crit. 2 →0) 
+
+Prune (drop 2 zero-gain/regressive edits) 
+
+Pruned G7 (2 kept) 173 (77.6%) Both 3/3 restored; crit. restored 2/3 Adopt as G7
+
+A.4 Per-project scan cost breakdown of final 
+
+G8
+
+Table 11 lists the per-project mean direct API scan cost of final G8 across all 23 benchmark projects (3 runs each, 69 scans total), priced at USD 0.10/M uncached input, USD 0.01/M cached input, and USD 0.50/M output tokens, exclud-ing offline evolution. 13 SHUTTLE Eight-Round Workflow Evolution ( G0 → G8 Step-by-Step Changes & Selection) 
+
+Input 
+
+10 Train Projects (79 C/H/M Bugs) 
+
+Output 
+
+Final LucidScan G8
+
+70.3% Val Recall 
+
+Seed: simple 3-step sequential pipeline List all entry functions + add separate follow-up lane Group shared-state functions + formula lane Plan concrete questions first + check derived bug conditions Compare paired functions side-by-side + independent dedup Re-check skipped comparisons + verify answers + recover isolated Attach callers & callees to groups + ask module-goal questions Extract design rules from docs + evaluate key fns line-by-line 
+
+Final: map cross-module state flows + test 0 & max values 
+
+──► execution flow ──► feedback to next round [ blue ] existing step [ +green ] new step [ Δamber ] improved step [ −red dashed ] unadopted / dropped 
+
+// Vault.sol function withdraw( uint256 shares ) external {uint256 amt =shares * A / S; _burn(shares); }
+
+LucidScan G8 ─────────── • 3-layer arch • 4 parallel lanes • 8 evolved rounds • Train: 82.1% • Val: 70.3% 
+
+Outcome: only finds obvious single-function bugs; misses deep ones 
+
+Problem: rare entry functions ignored; single scan overloaded 
+
+28.7% · 64 hits Root cause: missing entries + single-pass overload 
+
+Next goal: list all entries & add follow-up lane 
+
+Gain: full entry list & follow-up lane find +28 more hits 
+
+Problem: 1 step-handoff edit lost 2 hits; 3 edits had no effect 
+
+42.1% · 92 (+28) Graph analysis: drop the −2 edit & 3 useless edits 
+
+Next goal: group functions sharing state variables 
+
+Gain: grouped review & formula checks find +24 more hits 
+
+Better judgment: strict Yes/No stops ambiguous hedging 
+
+58.7% · 116 (+24) Graph analysis: all 3 edits work well together 
+
+Next goal: follow-up is unfocused; plan questions 
+
+Gain: question planner (+18) & condition checks (+2) succeed 
+
+Problem: rewritten main scan lost 14 hits (all 3 gave only +6) 
+
+61.9% · 136 (+20) Graph analysis: undo only the −14 scan (Fig. 7A) 
+
+Next goal: compare paired fns (e.g. deposit/withdraw) 
+
+Gain: side-by-side comparison catches +3 missed state updates 
+
+No crowding: follow-up drafts finish before deduplication 
+
+64.1% · 139 (+3) Graph analysis: 4 parallel lanes work cleanly 
+
+Next goal: re-check skipped diffs & verify answers 
+
+Gain: re-checking skipped diffs & source answers adds +8 hits 
+
+Full coverage: automatically recovers ungrouped isolated fns 
+
+68.5% · 147 (+8) Graph analysis: self-check & recovery stabilize hits 
+
+Next goal: include cross-function callers & callees 
+
+Gain: caller/callee context (+13) & module-goal Qs (+6) work 
+
+Problem: overly broad planner added 0 hits + 3 useless edits 
+
+71.6% · 153 (+6) Graph analysis: drop all 4 zero-gain edits cleanly 
+
+Next goal: check rules from README & comments 
+
+Gain: checking doc rules (+6) & line-by-line eval (+1) work 
+
+Problem: merging groups too aggressively broke 2 stable hits 
+
+77.6% · 173 (+20) Graph analysis: drop over-merging & 0s (Fig. 7B) 
+
+Next goal: map cross-module flows & test 0/max 
+
+Gain: cross-module matrix, 0/max testing & rule checks add +9 
+
+Final cleanup: drop 2 overlapping & 2 negligible tweaks 
+
+82.1% · 182 (+9) Eight rounds: hits rise 64 -> 182 (82.1% train recall) 
+
+Final result: 70.3% unseen val recall (see Fig. 3) 
+
+What Changed in the Workflow (+ / Δ / −) Runtime Outcome & Problems Observed Score & Selection Graph Analysis & Next-Round Goal 
+
+G0 Split contracts into modules Single-pass vuln scan Check each bug in source code Initial Seed 
+
+G1
+
++ List all public entry functions + Add separate follow-up lane 
+
+− Drop 4 edits (1 lost 2 hits) Kept 3 of 7 edits 
+
+G2
+
++ Group fns using the same state + Add formula & bound checking Δ Require clear Yes/No verdict Kept all 3 of 3 
+
+G3
+
++ Plan concrete questions first + Re-check code with conditions 
+
+− Undo broken main scan (−14) Kept 2/3 · Saved +14 
+
+G4
+
++ Compare paired fns side-by-side + Draft & dedup independently 
+
+4 parallel lanes now formed Kept all 2 of 2 
+
+G5
+
++ Re-check diffs with no finding + Verify answers against source + Recover isolated ungrouped fns Kept all 3 of 3 
+
+G6
+
+Δ Attach callers & callees to groups Δ Ask if code breaks module goals 
+
+− Drop 4 useless (broad planner) Kept 2 of 6 edits 
+
+G7
+
++ Extract design rules from docs Δ Check key fns line by line 
+
+− Drop 6 edits (over-merging) Kept 2 of 8 edits 
+
+G8
+
++ Map cross-module state & fund flows + Test 0 & max edge values 
+
+− Drop 4 edits (overlap/tweaks) Kept 4/8 · Final Figure 9: Shuttle’s full eight-round constrained evolution loop from G0 to G8 with no skipped rounds (all hit counts and recall figures match Table 7). Each row aligns four stages: Propose (workflow topology delta: blue backbone, + green added, ∆ amber edited, − red-dashed unadopted/pruned), Execute & Observe (gains and bottlenecks), Score & Prune (recall/hits and adoption ratio), and Graph Diagnosis & Next Target , connected by teal feedback loops into the next round. 
+
+14 Table 10: Detailed Mfull evolution rounds ( G0 through G8): target stages, design changes, proposal scale, and adoption outcomes (corre-sponding to Figure 4). 
+
+Round / Version Target Stage Design Idea (Plain Language) Proposals & Scale Outcome 
+
+G0 Full 3-step baseline Basic OWASP flow: split modules, model threats, then reason 3 base nodes Starting baseline (28.7% proj avg) 
+
+G1 Decomp. & Threat Modeling List entry points first before hunting bugs; add a follow-up Q&A lane 7 proposed, 3 kept (+2 nodes, 1 prompt) Kept 3 after cached leave-one-out pruning of 4 redundant edits 
+
+G2 All 3 stages Group related functions into review units and add formula derivation 3 proposed, 3 kept (+1 node, unit/verdict) Adopted (+30.0 pp over G0
+
+cumulative) 
+
+G3 Threat Modeling Plan supplementary questions explicitly and solve conditions step-by-step 3 proposed, 2 kept (+2 nodes, 1 pruned) Adopted after pruning a harmful modeling rewrite 
+
+G4 Threat Modeling Compare related code locations side-by-side; draft & dedup independently 2 proposed, 2 kept (+1 node, dedup edit) Adopted; small steady gain 
+
+G5 Threat Modeling Double-check comparisons and verify supplementary answers against questions 3 proposed, 3 kept (+2 nodes, 1 scope) Adopted (+4.4 pp over G4)
+
+G6 Decomp. & Modeling Build on ungrouped-function recovery with call-endpoint pairing and expectation-guided Q&A 9 props, 6 tested, 2 kept (+2 edits) Adopted (train avg 71.6%, union 75.9%) 
+
+G7 Decomp. & Modeling Build a project spec/reference catalog and evaluate statements around key functions 12 props, 8 approved in two 4-edit batches, 2 kept (+1 node, 1 prompt) Dropped −2 batch & 2 zero-gain edits from +7 batch; re-run (10 projects × 3 runs) reached 77.6% and restored all broken stable hits 
+
+G8 All 3 stages Add relation matrix, concrete boundary substitution, doc-expectation alignment & boundary parameter passing 8 approved, 4 kept (+2 nodes, 2 handoff/list) Final version ( G8, 82.1% train avg / 70.3% val avg) 
+
+Table 11: Per-project mean scan cost of G8 across all 23 benchmark projects (3 runs each, 69 scans total; USD derived from recorded run token logs including retries, excluding offline evolution). Train Project (3r) Mean Cost (USD) Val Project (3r) Mean Cost (USD) Val Project (cont.) Mean Cost (USD) Appex 3.42 Aimeta 3.67 Morpho 3.02 Aqualux 1.97 Bankroll 0.97 Ncoin 4.18 Money 1.25 Bunni 7.46 Revert 4.68 ParagonDEX 5.09 Frgmnt 7.10 Uni_ai 6.01 Phi 2.95 Gondi 5.48 Very Liquid Vaults 3.68 Realworld 3.82 Hann 11.71 WooFi 2.98 Starlinkclaw 3.83 Idols NFT 3.08 — —Steel 1.18 Val Avg (39 scans) 4.92 (192.1 total) Overall (69 scans) 3.97 (273.9 total) 
+
+Upepe 1.31 Yieldoor 2.45 
+
+Train Avg (30 scans) 2.73 (81.8 total) 
+
+15
