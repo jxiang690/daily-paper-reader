@@ -1,0 +1,153 @@
+{
+  "date": "20261203",
+  "date_label": "",
+  "generated_at": "2026-12-03 20:25:53 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.00686v1",
+      "route": "202612/03/2612.00686v1-lassi-verify-adaptive-empirical-verification-of-llm-generated-parallel-scientific-code-transformations",
+      "title": "LASSI-Verify: Adaptive Empirical Verification of LLM-Generated Parallel Scientific Code Transformations",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "通过观测等价与蜕变关系对科学代码变换进行经验验证",
+      "first_seen_at": "2026-12-03 20:25:53 UTC",
+      "updated_at": "2026-12-03 20:25:53 UTC"
+    },
+    {
+      "paper_id": "2612.03381v1",
+      "route": "202612/03/2612.03381v1-reproboundary-how-reliably-can-coding-agents-reproduce-ai-research-papers",
+      "title": "ReproBoundary: How Reliably Can Coding Agents Reproduce AI Research Papers?",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "核验执行忠实性并独立重算指标的论文复现基准",
+      "first_seen_at": "2026-12-03 20:25:53 UTC",
+      "updated_at": "2026-12-03 20:25:53 UTC"
+    },
+    {
+      "paper_id": "2611.41263v1",
+      "route": "202612/03/2611.41263v1-tutorialgui-towards-generalizable-gui-agents-via-tutorial-driven-skill-learning",
+      "title": "TutorialGUI: Towards Generalizable GUI Agents via Tutorial-Driven Skill Learning",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "将教程转化为可执行可复用技能",
+      "first_seen_at": "2026-12-03 20:25:53 UTC",
+      "updated_at": "2026-12-03 20:25:53 UTC"
+    },
+    {
+      "paper_id": "2611.38682v1",
+      "route": "202612/03/2611.38682v1-from-output-quality-to-auditability-a-data-mining-agenda-for-llm-generated-artifacts",
+      "title": "From Output Quality to Auditability: A Data Mining Agenda for LLM-Generated Artifacts",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "把含断言、代码与实验的制品表示为验证图，将断言与证据链接以支持可审计核查",
+      "first_seen_at": "2026-12-03 20:25:53 UTC",
+      "updated_at": "2026-12-03 20:25:53 UTC"
+    },
+    {
+      "paper_id": "2611.40354v1",
+      "route": "202612/03/2611.40354v1-continuous-learning-from-executable-environments-autonomous-skill-acquisition-retention-and-transfer-in-language-models",
+      "title": "Continuous Learning from Executable Environments: Autonomous Skill Acquisition, Retention, and Transfer in Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "通过执行来验证尝试并在留出考试上评估，以执行复现作为验证信号",
+      "first_seen_at": "2026-12-03 20:25:53 UTC",
+      "updated_at": "2026-12-03 20:25:53 UTC"
+    },
+    {
+      "paper_id": "2611.40640v1",
+      "route": "202612/03/2611.40640v1-btae-bottom-up-traceable-agentic-engineering-via-deterministic-knowledge-graphs-and-four-dimensional-epistemic-governance",
+      "title": "BTAE: Bottom-Up Traceable Agentic Engineering via Deterministic Knowledge Graphs and Four-Dimensional Epistemic Governance",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "维护规范、源码符号与测试执行之间的可验证关联",
+      "first_seen_at": "2026-12-03 20:25:53 UTC",
+      "updated_at": "2026-12-03 20:25:53 UTC"
+    },
+    {
+      "paper_id": "2612.02734v1",
+      "route": "202612/03/2612.02734v1-verifiable-software-development--operations",
+      "title": "Verifiable Software Development & Operations",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "围绕参与者、过程与制品组织证据，并以密码学方式链接成可验证溯源链",
+      "first_seen_at": "2026-12-03 20:25:53 UTC",
+      "updated_at": "2026-12-03 20:25:53 UTC"
+    },
+    {
+      "paper_id": "2612.02927v1",
+      "route": "202612/03/2612.02927v1-cuanything-turning-programmatic-workflows-into-computer-use-environments",
+      "title": "CUAnything: Turning Programmatic Workflows into Computer-Use Environments",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "依据工作流源状态与操作元数据在语义契约下构建可复用工作台",
+      "first_seen_at": "2026-12-03 20:25:53 UTC",
+      "updated_at": "2026-12-03 20:25:53 UTC"
+    },
+    {
+      "paper_id": "2612.03603v1",
+      "route": "202612/03/2612.03603v1-specification-driven-ai-integration-for-the-educational-component-lifecycle-mapping-spec-driven-development-to-ai-agent-skills-for-teachers",
+      "title": "Specification-Driven AI Integration for the Educational Component Lifecycle: Mapping Spec-Driven Development to AI-Agent Skills for Teachers",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "将规范驱动开发映射为含实现要求与验收标准的智能体技能集",
+      "first_seen_at": "2026-12-03 20:25:53 UTC",
+      "updated_at": "2026-12-03 20:25:53 UTC"
+    }
+  ]
+}

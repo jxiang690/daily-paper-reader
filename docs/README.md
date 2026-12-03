@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-11-23 ~ 2026-12-02</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-03</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 15 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 9 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>4</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>2</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>7</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-02 06:12:34 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-03 20:25:53 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>2026-11-23 至 12-02 共筛出 15 篇论文，其中精读 4 篇、速读 11 篇，重点聚焦智能体技能自进化与评测落地。最值得看的是 VISE 提出的不依赖验证器的技能自进化（8.0 分）和 APEX 的智能体集成探索平台（8.0 分）；速读中“把智能体轨迹编译成类型化工作流”这一降低重复任务成本的方向也值得留意。普通读者可先读这两篇精读论文的摘要与方法部分，再按需参考 Preflight 等速读工作对上线前验证和供应链安全的讨论。</p>
+<p>今天共筛出 9 篇论文，精读 2 篇、速读 7 篇，重点集中在 LLM 生成科研代码与智能体可复现性。最值得看的是两篇 8 分精读：LASSI-Verify 为 LLM 生成的并行科学代码做自适应经验验证，ReproBoundary 系统评估编码智能体能否可靠复现 AI 论文。普通读者可优先读这两篇的验证框架与失败案例，再按兴趣浏览速读中 GUI 技能学习等方向。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">4 篇</strong>
+    <strong class="dpr-home-dashboard-count">2 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="VISE: Verifier-Independent Skill Self-Evolution with Feedback from Tool Implementations">VISE: Verifier-Independent Skill Self-Evolution with Feedback from Tool Implementations</span></li><li><span class="dpr-home-dashboard-paper-title" title="APEX: Agentic Platform for Ensemble eXploration">APEX: Agentic Platform for Ensemble eXploration</span></li><li><span class="dpr-home-dashboard-paper-title" title="PaperAnchor: Trust the Writing Agent, Recompute Its Numbers">PaperAnchor: Trust the Writing Agent, Recompute Its Numbers</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="LASSI-Verify: Adaptive Empirical Verification of LLM-Generated Parallel Scientific Code Transformations">LASSI-Verify: Adaptive Empirical Verification of LLM-Generated Parallel Scientific Code Transformations</span></li><li><span class="dpr-home-dashboard-paper-title" title="ReproBoundary: How Reliably Can Coding Agents Reproduce AI Research Papers?">ReproBoundary: How Reliably Can Coding Agents Reproduce AI Research Papers?</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>4</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>2</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">11 篇</strong>
+    <strong class="dpr-home-dashboard-count">7 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Preflight: Agentic Last-Mile Verification for AI Software Supply Chains">Preflight: Agentic Last-Mile Verification for AI Software Supply Chains</span></li><li><span class="dpr-home-dashboard-paper-title" title="Evaluating Frontier-Model Agent Skills with Open-Weight Models in a Science Gateway">Evaluating Frontier-Model Agent Skills with Open-Weight Models in a Science Gateway</span></li><li><span class="dpr-home-dashboard-paper-title" title="Compiling Agent Traces into Typed Workflows for Cheaper and Faster Execution of Recurring Tasks">Compiling Agent Traces into Typed Workflows for Cheaper and Faster Execution of Recurring Tasks</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="TutorialGUI: Towards Generalizable GUI Agents via Tutorial-Driven Skill Learning">TutorialGUI: Towards Generalizable GUI Agents via Tutorial-Driven Skill Learning</span></li><li><span class="dpr-home-dashboard-paper-title" title="From Output Quality to Auditability: A Data Mining Agenda for LLM-Generated Artifacts">From Output Quality to Auditability: A Data Mining Agenda for LLM-Generated Artifacts</span></li><li><span class="dpr-home-dashboard-paper-title" title="Continuous Learning from Executable Environments: Autonomous Skill Acquisition, Retention, and Transfer in Language Models">Continuous Learning from Executable Environments: Autonomous Skill Acquisition, Retention, and Transfer in Language Models</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>11</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>7</strong></span></div>
 </section>
 </div>
 
