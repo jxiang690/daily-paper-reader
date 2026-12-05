@@ -1,0 +1,57 @@
+{
+  "date": "20261205",
+  "date_label": "",
+  "generated_at": "2026-12-05 01:51:52 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.04471v1",
+      "route": "202612/05/2612.04471v1-verification-by-design-for-ai-generated-scientific-software-a-controlled-experiment",
+      "title": "Verification by design for AI-generated scientific software: a controlled experiment",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "冻结验收标准、来源完整工作流与独立实现交叉验证",
+      "first_seen_at": "2026-12-05 01:51:52 UTC",
+      "updated_at": "2026-12-05 01:51:52 UTC"
+    },
+    {
+      "paper_id": "2612.04688v1",
+      "route": "202612/05/2612.04688v1-paper2frame-framework-conditioned-paper-to-code-generation-with-coding-agents",
+      "title": "Paper2Frame: Framework-Conditioned Paper-to-Code Generation with Coding Agents",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "将论文算法按扩展点实现进共享框架以便复用",
+      "first_seen_at": "2026-12-05 01:51:52 UTC",
+      "updated_at": "2026-12-05 01:51:52 UTC"
+    },
+    {
+      "paper_id": "2612.01375v1",
+      "route": "202612/05/2612.01375v1-dependency-complete-tool-discovery-for-enterprise-ai-agents",
+      "title": "Dependency-Complete Tool Discovery for Enterprise AI Agents",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "版本条件化可执行支持与依赖引导的工具发现",
+      "first_seen_at": "2026-12-05 01:51:52 UTC",
+      "updated_at": "2026-12-05 01:51:52 UTC"
+    }
+  ]
+}

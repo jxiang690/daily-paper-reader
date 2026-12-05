@@ -1,0 +1,146 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-05T01:50:45.369751+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 1,
+    "deep_cap": 6,
+    "deep_selected": 1,
+    "quick_candidates": 2,
+    "quick_skim_target": 11,
+    "quick_selected": 2
+  },
+  "deep_dive": [
+    {
+      "id": "2612.04471v1",
+      "source": "arxiv",
+      "title": "Verification by design for AI-generated scientific software: a controlled experiment",
+      "abstract": "AI coding agents can now implement complex scientific workflows in hours, shifting the bottleneck from writing code to verifying what it computes. While passing tests and reproducing reference results provide evidence of correctness, establishing rigorous criteria to validate AI-generated code has become an urgent scientific priority. We designed an experiment using the crystal elastic tensor, computed through two distinct formulations (stress and energy derivatives) and independently verified with an external implementation. Under acceptance criteria frozen before any code existed, a provenance-complete first-principles workflow was built across all crystal symmetries. At converged settings, both formulations and the independent code agree within 1% on average. However, agreement provides incomplete evidence of correctness: checks can share numerical errors and differ in their sensitivity to them. Reliability therefore depends on the independence of verification routes, not just on consensus. We derive ten lessons for scientific software generation and propose graded robustness protocols based on independent verification. More broadly, they contribute to establishing a systematic basis for the controlled and reliable generation of AI-assisted scientific software.",
+      "authors": [
+        "Cristiano Malica"
+      ],
+      "primary_category": "cs.SE",
+      "categories": [
+        "cs.SE",
+        "cond-mat.mtrl-sci"
+      ],
+      "published": "2026-12-02T18:30:23+00:00",
+      "link": "https://arxiv.org/pdf/2612.04471v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "frozen acceptance criteria, provenance-complete workflow and independent implementation cross-check",
+      "llm_evidence_cn": "冻结验收标准、来源完整工作流与独立实现交叉验证",
+      "llm_evidence": "冻结验收标准、来源完整工作流与独立实现交叉验证",
+      "canonical_evidence": "冻结验收标准、来源完整工作流与独立实现交叉验证",
+      "llm_tldr_en": "A controlled experiment validates AI-generated scientific code by freezing acceptance criteria before coding, building a provenance-complete workflow, and cross-checking two formulations against an independent implementation.",
+      "llm_tldr_cn": "AI编码智能体可快速实现科学计算流程，但验证其计算是否正确成为新瓶颈。作者以晶体弹性张量为对象设计受控实验，在代码出现前冻结验收标准，用应力与能量两种独立公式并借助外部实现交叉验证，构建了来源完整的第一性原理工作流。结果表明收敛设置下各实现结果一致，为AI生成科学软件的严格验证提供了可复用的设计范式。",
+      "llm_tldr": "AI编码智能体可快速实现科学计算流程，但验证其计算是否正确成为新瓶颈。作者以晶体弹性张量为对象设计受控实验，在代码出现前冻结验收标准，用应力与能量两种独立公式并借助外部实现交叉验证，构建了来源完整的第一性原理工作流。结果表明收敛设置下各实现结果一致，为AI生成科学软件的严格验证提供了可复用的设计范式。",
+      "llm_title_zh": "面向AI生成科学软件的按设计验证：一项受控实验",
+      "llm_motivation_cn": "AI可快速生成科学代码，但缺乏严格标准来验证其计算结果是否正确。",
+      "llm_method_cn": "预先冻结验收标准，构建来源完整工作流，并用两种公式与独立实现交叉比对。",
+      "llm_result_cn": "在收敛设置下两种公式与外部独立实现的计算结果相互一致。",
+      "llm_conclusion_cn": "按设计验证为AI生成科学软件提供了可复用且严谨的正确性验证流程。",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "validating executable methods through reproduction and independent numerical comparison",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2612.04688v1",
+      "source": "arxiv",
+      "title": "Paper2Frame: Framework-Conditioned Paper-to-Code Generation with Coding Agents",
+      "abstract": "LLM agents can turn the algorithm from a research paper into working code. Existing paper-to-code systems generate a separate standalone repository for each algorithm, while researchers collect and run algorithms inside a shared framework for consistent evaluation and maintenance. Implementing a paper inside such a framework requires reusing the base components that the framework shares across algorithms and placing each algorithm-specific behavior at the extension point where it belongs, without changing the core code of the framework. We propose Paper2Frame, which implements an algorithm on top of a framework by determining where each element of the algorithm belongs before writing code, using a map of extension points and reusable components that it builds from the framework source. To evaluate such implementations, we propose FrameJudge, which writes grading criteria from the paper and the framework separately and grades run success, algorithm accuracy, and framework faithfulness as three separate measures. We implement and evaluate 12 papers on three frameworks in federated learning (FL), whose algorithms have a complex structure that spans clients, a server, and communication rounds. Using three models, 94--100% of Paper2Frame implementations run successfully, with algorithm scores of 0.92--0.99 and framework scores of 0.83--0.89. We compare the implementations of Paper2Frame with the official code of seven papers under the same setting, and they reach a final accuracy within 3.1% of the reference code, which indicates that Paper2Frame implements the algorithms of the papers accurately.",
+      "authors": [
+        "Sungmin Kang",
+        "Seok-Ju Hahn",
+        "Zhengzhong Tu",
+        "Kibaek Kim"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.SE"
+      ],
+      "published": "2026-12-02T22:15:50+00:00",
+      "link": "https://arxiv.org/pdf/2612.04688v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "implementing paper algorithms into a shared framework at extension points for reuse",
+      "llm_evidence_cn": "将论文算法按扩展点实现进共享框架以便复用",
+      "llm_evidence": "将论文算法按扩展点实现进共享框架以便复用",
+      "canonical_evidence": "将论文算法按扩展点实现进共享框架以便复用",
+      "llm_tldr_en": "Paper2Frame turns a paper algorithm into code inside a shared framework by first deciding where each element belongs, using a map of extension points and reusable components so core framework code stays untouched.",
+      "llm_tldr_cn": "现有论文转代码系统为每个算法生成独立仓库，难以融入研究者共享框架进行统一评测与维护。Paper2Frame 借助扩展点与可复用组件地图，先判定算法各要素在框架中的归属再生成代码，使实现落在正确扩展点上而不改动框架核心。这为论文方法转化为可复用、可统一调用的计算组件提供了可行路径。",
+      "llm_tldr": "现有论文转代码系统为每个算法生成独立仓库，难以融入研究者共享框架进行统一评测与维护。Paper2Frame 借助扩展点与可复用组件地图，先判定算法各要素在框架中的归属再生成代码，使实现落在正确扩展点上而不改动框架核心。这为论文方法转化为可复用、可统一调用的计算组件提供了可行路径。",
+      "llm_title_zh": "Paper2Frame：面向框架条件的论文转代码生成",
+      "llm_motivation_cn": "论文转代码系统各自生成独立仓库，难以融入共享框架统一评测与维护。",
+      "llm_method_cn": "利用扩展点与可复用组件地图，先定位算法各要素归属再生成代码。",
+      "llm_result_cn": "生成的实现落在框架正确的扩展点上，且无需修改框架核心代码。",
+      "llm_conclusion_cn": "框架条件化的论文转代码有助于论文方法在统一框架中复用与集成。",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "converting research methods into executable skill packages with unified invocation interfaces",
+      "matched_requirement_id": "req-1",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.01375v1",
+      "source": "arxiv",
+      "title": "Dependency-Complete Tool Discovery for Enterprise AI Agents",
+      "abstract": "Tool retrieval can identify a relevant operation while omitting the prerequisites or completion evidence required to finish a task. We formulate version-conditioned executable support and implement dependency-guided discovery with source-bound index reuse. A finite study covers 72 contexts, six methods, and two exposure budgets, yielding 864 old/new records. A separate source-derived study executes public ticket, trading, retail, and airline tool bodies with Qwen3-32B and Llama-3.1-70B-Instruct: 24 held-out roots, seven canonical methods, 336 lifecycles, and 1,008 assigned model calls. Full rediscovery and simple caching with incremental completion expose support for every feasible revised root. Their revised goal completions are 19/24 versus 18/24 for Qwen and 6/24 for both under Llama. Caching reduces logical indexing input by 35.93%, while actual planner input tokens are nearly equal or higher. A 256-lifecycle CPU supplement exercises mixed-scope catalogs above the 24-tool exposure cap and retains equal feasible-task completion across the two methods. Independent replay checks source-bound exposure, native state transitions, finite infeasibility, and lifecycle cost. The results distinguish capability discovery from successful model execution and identify the separate costs of current-candidate reuse and finite support certification.",
+      "authors": [
+        "Genliang Zhu",
+        "Ziyuan Wang",
+        "Xiaobo Chen",
+        "Chu Wang"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.SE"
+      ],
+      "published": "2026-12-01T09:31:19+00:00",
+      "link": "https://arxiv.org/pdf/2612.01375v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "version-conditioned executable support with dependency-guided tool discovery",
+      "llm_evidence_cn": "版本条件化可执行支持与依赖引导的工具发现",
+      "llm_evidence": "版本条件化可执行支持与依赖引导的工具发现",
+      "canonical_evidence": "版本条件化可执行支持与依赖引导的工具发现",
+      "llm_tldr_en": "Formulates version-conditioned executable support and dependency-guided tool discovery to ensure retrieved operations include prerequisites and completion evidence.",
+      "llm_tldr_cn": "工具检索常找到相关操作却遗漏完成任务的先决条件或完成证据。论文提出版本条件化的可执行支持，并实现依赖引导的工具发现与源绑定索引复用，在多个企业工具体上执行验证。实验覆盖864条新旧记录和1008次模型调用，完整重发现与增量缓存能暴露每个可行修订根的支持。该工作为统一调用接口中的依赖完整性和条件关联提供了方法参考。",
+      "llm_tldr": "工具检索常找到相关操作却遗漏完成任务的先决条件或完成证据。论文提出版本条件化的可执行支持，并实现依赖引导的工具发现与源绑定索引复用，在多个企业工具体上执行验证。实验覆盖864条新旧记录和1008次模型调用，完整重发现与增量缓存能暴露每个可行修订根的支持。该工作为统一调用接口中的依赖完整性和条件关联提供了方法参考。",
+      "llm_title_zh": "面向企业AI智能体的依赖完整工具发现",
+      "llm_motivation_cn": "工具检索可能只找到操作而遗漏先决条件和完成证据",
+      "llm_method_cn": "提出版本条件化可执行支持，实现依赖引导发现与源绑定索引复用",
+      "llm_result_cn": "在864条记录和1008次模型调用上验证依赖完整工具发现",
+      "llm_conclusion_cn": "为统一工具调用中的依赖完整性与条件关联提供参考",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "converting research methods into executable skill packages with unified invocation interfaces",
+      "matched_requirement_id": "req-1",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

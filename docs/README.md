@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-12-03</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-05</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 9 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 3 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>2</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>7</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>1</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>2</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-03 20:25:53 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-05 01:51:52 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今天共筛出 9 篇论文，精读 2 篇、速读 7 篇，重点集中在 LLM 生成科研代码与智能体可复现性。最值得看的是两篇 8 分精读：LASSI-Verify 为 LLM 生成的并行科学代码做自适应经验验证，ReproBoundary 系统评估编码智能体能否可靠复现 AI 论文。普通读者可优先读这两篇的验证框架与失败案例，再按兴趣浏览速读中 GUI 技能学习等方向。</p>
+<p>今日精选3篇，精读1篇8.0分，速读2篇7.0/6.0分：聚焦AI科研软件验证、论文转代码、企业AI工具发现。最值得看的是8.0分的《Verification by design for AI-generated scientific software》受控实验，以及7.0分的《Paper2Frame》编码代理生成代码框架。普通读者可优先读精读篇，再看Paper2Frame，速读篇留作拓展。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">2 篇</strong>
+    <strong class="dpr-home-dashboard-count">1 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="LASSI-Verify: Adaptive Empirical Verification of LLM-Generated Parallel Scientific Code Transformations">LASSI-Verify: Adaptive Empirical Verification of LLM-Generated Parallel Scientific Code Transformations</span></li><li><span class="dpr-home-dashboard-paper-title" title="ReproBoundary: How Reliably Can Coding Agents Reproduce AI Research Papers?">ReproBoundary: How Reliably Can Coding Agents Reproduce AI Research Papers?</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Verification by design for AI-generated scientific software: a controlled experiment">Verification by design for AI-generated scientific software: a controlled experiment</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>2</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>1</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">7 篇</strong>
+    <strong class="dpr-home-dashboard-count">2 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="TutorialGUI: Towards Generalizable GUI Agents via Tutorial-Driven Skill Learning">TutorialGUI: Towards Generalizable GUI Agents via Tutorial-Driven Skill Learning</span></li><li><span class="dpr-home-dashboard-paper-title" title="From Output Quality to Auditability: A Data Mining Agenda for LLM-Generated Artifacts">From Output Quality to Auditability: A Data Mining Agenda for LLM-Generated Artifacts</span></li><li><span class="dpr-home-dashboard-paper-title" title="Continuous Learning from Executable Environments: Autonomous Skill Acquisition, Retention, and Transfer in Language Models">Continuous Learning from Executable Environments: Autonomous Skill Acquisition, Retention, and Transfer in Language Models</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Paper2Frame: Framework-Conditioned Paper-to-Code Generation with Coding Agents">Paper2Frame: Framework-Conditioned Paper-to-Code Generation with Coding Agents</span></li><li><span class="dpr-home-dashboard-paper-title" title="Dependency-Complete Tool Discovery for Enterprise AI Agents">Dependency-Complete Tool Discovery for Enterprise AI Agents</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>7</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>2</strong></span></div>
 </section>
 </div>
 

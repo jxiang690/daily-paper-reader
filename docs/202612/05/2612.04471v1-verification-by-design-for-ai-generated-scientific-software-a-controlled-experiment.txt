@@ -1,0 +1,1663 @@
+Verification by design for AI-generated scientific
+software: a controlled experiment
+Cristiano Malica∗
+U Bremen Excellence Chair, Bremen Center for Computational Materials Science,
+and MAPEX Center for Materials and Processes, University of Bremen, Bremen, Germany
+Abstract
+AI coding agents can now implement complex scientific workflows in hours, shifting the
+bottleneck from writing code to verifying what it computes. While passing tests and re-
+producing reference results provide evidence of correctness, establishing rigorous criteria to
+validate AI-generated code has become an urgent scientific priority. We designed an exper-
+iment using the crystal elastic tensor, computed through two distinct formulations (stress
+and energy derivatives) and independently verified with an external implementation. Un-
+der acceptance criteria frozen before any code existed, a provenance-complete first-principles
+workflow was built across all crystal symmetries. At converged settings, both formulations
+and the independent code agree within 1% on average. However, agreement provides incom-
+plete evidence of correctness: checks can share numerical errors and differ in their sensitivity
+to them. Reliability therefore depends on the independence of verification routes, not just
+on consensus. We derive ten lessons for scientific software generation and propose graded
+robustness protocols based on independent verification. More broadly, they contribute to es-
+tablishing a systematic basis for the controlled and reliable generation of AI-assisted scientific
+software.
+1
+Introduction
+Scientific software is a cornerstone of modern computational science, enabling researchers to
+translate mathematical models and physical theories into quantitative predictions. The reliabil-
+ity of these predictions depends not only on the scientific soundness of the underlying models, but
+also on the correctness of their computational implementation. Over the past decades, the sci-
+entific computing community has developed systematic approaches to address these two distinct
+aspects, establishing the principles of verification and validation: verifying that the equations
+are solved correctly, and validating that the equations themselves provide an adequate represen-
+tation of the physical system [1, 2]. In electronic-structure theory, for instance, this effort has led
+to extensive cross-code comparisons and the development of reproducible workflows, providing
+common references against which independent implementations can be assessed [3, 4].
+The emergence of AI coding agents is changing how scientific software is developed.
+Lan-
+guage models have demonstrated increasingly strong capabilities in code generation [5], while
+∗Corresponding author: cmalica@uni-bremen.de
+1
+arXiv:2612.04471v1  [cs.SE]  2 Dec 2026
+
+
+autonomous agents can now modify, execute and test software within existing repositories [6].
+These capabilities are also extending into scientific research, where AI systems are beginning to
+interact with computational tools and assemble complex simulation workflows [7, 8]. Work on
+agent-driven atomistic simulations on supercomputers has likewise argued that validation must
+be built into every stage, from the generation of inputs to their execution [9]. The resulting
+acceleration in software development, however, does not automatically translate into greater
+confidence in scientific results. Implementing a scientific method used to be slow enough that
+its mathematical and physical conventions passed through expert hands, and the time spent
+writing and debugging it exposed inconsistencies, even when this was never intended as formal
+validation. When complex workflows can be generated in hours, that incidental check disap-
+pears, so establishing rigorous protocols to validate and certify AI-generated scientific software
+has become an urgent priority.
+Designing rigorous verification protocols requires recognizing that different checks provide differ-
+ent forms of evidence, each with its own limitations. Unit tests and fault injection are essential
+tools for assessing the internal consistency of a software implementation [10, 11]. However, when
+tests and code originate from the same specifications or reasoning process, they may share the
+very assumptions, omissions or sign conventions they are intended to detect [12, 13]. A stronger
+form of evidence comes from comparing independent computational routes to the same physical
+quantity, based on distinct formulations of the underlying problem. Yet, agreement between two
+routes does not necessarily establish the correctness of either: they may still share approxima-
+tions or systematic errors. Conversely, disagreement does not necessarily indicate a coding error,
+as independently formulated calculations may respond differently to finite numerical approxima-
+tions. Finally, comparison with established external references introduces an additional layer of
+independence, although agreement with a reference alone cannot establish the general reliability
+of an implementation. These considerations call for a layered certification protocol combining
+prospective specifications, complete computational provenance, internal testing, independent
+physical formulations and external references. Crucially, each check must have a clearly defined
+scope, establishing precisely which aspects of the implementation and its scientific outputs it
+can—and cannot—certify.
+To put these principles into practice, we sought a first-principles problem that would enable
+systematic verification while providing a stringent test of the most sensitive components of an
+electronic-structure code. Ideally, such a problem should involve crystal symmetry, structural
+transformations, ionic relaxation, total-energy and stress calculations, numerical differentiation
+and fitting, as well as sensitivity to the underlying numerical approximations. The calculation
+of second-order elastic constants—the coefficients that relate the stress in a crystal to a small
+applied strain and describe its response to small mechanical deformations—provides an ideal
+reference study.
+Beyond exercising these computational components, they are fundamental
+materials properties, governing mechanical stability, elastic response, acoustic-wave propagation
+and the thermodynamic behaviour of solids. Moreover, they can be obtained through two distinct
+formulations: from the first derivative of the stress tensor with respect to strain [14, 15], or from
+the second derivative of the total energy. These formulations aim to describe the same elastic
+response, but follow different computational routes and respond differently to finite numerical
+approximations. Their convergence towards the same result therefore provides an additional
+and particularly stringent test of implementation consistency. Results can also be compared
+2
+
+
+Scientist: designs the checks and judges whether the results make physical sense
+Provenance (workflow manager, version control, transcripts) underlies every step.
+Specify & freeze
+acceptance criteria
+and tolerances
+physical invariants
+(symmetry, stability)
+two or more
+formulations by design
+committed before
+any code exists
+Generate
+AI coding agents
+(or humans)
+code, tests, workflow
+Verify in independent layers
+certifies
+Certify each output
+tier set by what the theory admits
+Tier I  (L1 + L2 + L5)
+tests, invariants, convergence
+Tier II  (+ L3)
+two or more independent formulations
+Tier III  (+ L4)
+independent implementations
+L1
+Tests + fault injection
+algebra, conventions, guards
+L2
+Physical invariants
+symmetry, positive definiteness
+L3
+Independent formulations
+consistency, output by output
+L4
+External implementation
+implementation vs. external code
+L5
+Convergence scans
+convergence of each output
+1
+2
+3
+4
+Figure 1: Verification by design for AI-generated scientific workflows.
+(1) Specify:
+before any code exists, the scientist writes down what the code must compute and the tolerances
+within which its results are accepted, and freezes them in version control. (2) Generate: code,
+tests and workflow are written, here by AI coding agents. (3) Verify: the results are checked in
+five layers, L1–L5. For each layer the figure states what it can establish; what each comparison
+shares, and therefore cannot detect, is mapped in Fig. 2b. Each entry rests on a measurement
+made in this study (Figs. 2 to 5). (4) Certify: each output is assigned a tier according to the
+independent checks it has passed; which tiers can be reached depends on what the underlying
+theory admits, for example whether a second formulation of the same quantity exists. A complete
+machine record (provenance graph, version-control history, agent transcripts and the input files
+actually executed) underlies every step.
+against established, independently developed external implementations [16]. In this context,
+the elastic tensor plays a role similar to that of the hydrogen atom in quantum mechanics: a
+problem simple enough to be controlled in detail, yet rich enough that what is learned on it
+can inform the verification of systems that cannot be controlled in the same way. Convergence
+scans, cross-formulation checks and cross-code benchmarks are therefore studied here not for
+their own sake, but as prototypes of verification steps that recur across a wide range of scientific
+workflows.
+In this study, we tasked AI coding agents with building a general elastic-constants workflow
+within an open-source workflow manager [17] that stores every calculation, its inputs and out-
+puts, and the workflow logic that connected them as a provenance graph, so that each result
+can be traced back to how it was produced and reused in accordance with the FAIR data princi-
+ples [18]. Before any code was generated, ten acceptance criteria were frozen in version control.
+The agents then received a single initial instruction (Supplementary Note 2): the specification
+was declared binding, the work was divided into three steps, each to be stopped and reviewed
+by the investigator before the next one began, and all commits were made by the investiga-
+tor. Supplementary Note 1 introduces the key concepts of elasticity and verification used in
+this paper. The entire development trajectory—including code generation, automated testing,
+fault injection, convergence scans and cross-code benchmarks—was recorded through commit
+histories and machine transcripts.
+Figure 1 summarizes the resulting verification protocol.
+The study delivers a provenance-
+complete workflow for the elastic and mechanical properties of crystals across the full range
+3
+
+
+of crystal symmetries (with direct calculations shown here for cubic, tetragonal, trigonal and
+hexagonal systems) and ready to support high-throughput materials screening [19, 20]. By sys-
+tematically analysing how each verification layer responds to development errors, fault injection,
+finite numerical approximations and cross-code comparisons, we distil ten lessons for generating
+and verifying scientific software. They provide a starting point, to be adapted to other fields, for
+certification protocols with different levels of stringency, according to the extent of independent
+verification that a given scientific problem admits. More broadly, they contribute to establishing
+a systematic basis for the controlled and reliable generation of AI-assisted scientific software.
+2
+Results
+2.1
+A dual-formulation specification
+Ten acceptance criteria (T1–T10; summarized in Table 1 and given with their exact definitions
+and tolerances in Supplementary Table 1) were committed and tagged before code genera-
+tion began. Each criterion states a property that the workflow must satisfy and the tolerance
+within which it must hold. A central design choice was to implement both formulations of the
+elastic tensor—stress–strain and energy–curvature—in parallel from the outset, making their
+comparison an integral part of the workflow rather than an additional check performed after
+the calculation. The two formulations rely on distinct computational routes. In the stress–
+strain approach, the stress tensor is evaluated analytically from the self-consistent ground state
+via the quantum-mechanical stress theorem [14]. In the energy–curvature approach, the elastic
+constants are instead obtained from the second derivatives of the total energy with respect to
+strain, evaluated numerically from total-energy calculations on systematically deformed crystal
+structures. This design turns the mutual consistency of two distinct computational routes into
+an explicit, falsifiable acceptance criterion (T9), with thresholds fixed in advance: a relative
+difference |∆C|/C ≤5% or an absolute difference |∆C| ≤5 GPa, the latter governing small
+tensor components.
+In the present study, the workflow is designed to compute the full 6 × 6 elastic tensor instead of
+restricting the calculation to symmetry-allowed components. This treats crystal symmetry as an
+outcome of the calculation rather than an input (criterion T6), providing not only a stringent
+internal consistency check but also making the workflow applicable to crystals of arbitrary
+symmetry. Only once the crystal symmetry is verified to emerge correctly (i.e., matching the
+expected number of independent constants), a symmetry projection is applied a posteriori to
+obtain the final tensor. In practice, components that should be identical by crystal symmetry
+(such as C11, C22, and C33 in a cubic crystal) differ slightly in the raw calculated tensor due
+to unavoidable numerical noise, while symmetry-forbidden components are small but non-zero.
+The projection averages these symmetry-equivalent components to filter out the numerical noise
+and sets the forbidden components to zero.
+More generally, across any crystal system, this
+corresponds to averaging the tensor over all symmetry operations of the crystal’s point group
+(see Supplementary Note 3 for the complete matrix formulation).
+Of course, in production
+settings (e.g., high-throughput screening), this strategy can be inverted so that the independent
+elastic constants are determined a priori to minimize computational cost. Once the projection
+is applied independently to both branches, acceptance criterion T9 is checked.
+4
+
+
+Table 1: Overview of the ten acceptance criteria frozen before code generation (com-
+mit 112fa31). T1–T5, T7 and T10 run on synthetic data; T6, T8 and T9 require first-principles
+calculations. The complete list of criteria and numerical tolerances is reported in Supplementary
+Table 1.
+Verified aspect
+Criteria
+What they check
+Geometry and deformations
+T1, T7
+Correctness of applied deformations and shear con-
+ventions
+Tensor reconstruction
+T2, T3, T4
+Reconstruction from synthetic data, shear conversion
+and reference-volume normalization
+Physical consistency
+T5, T6, T8, T9
+Cross-formulation agreement, emergent crystal sym-
+metry and external reference comparison
+Operational robustness
+T10
+Explicit error handling for failed calculations
+The symmetry projection, formulated generally for all Laue classes, was first validated analyti-
+cally by projecting random symmetric tensors onto cubic and hexagonal symmetries, reproducing
+the expected symmetry relations to numerical precision (2.2 × 10−16 GPa), and first-principles
+calculations were performed on cubic, tetragonal, trigonal and hexagonal crystals, as shown in
+the following. Of the ten criteria, T1–T5, T7 and T10 operate on synthetic data (i.e., stresses
+and energies computed analytically from a harmonic crystal model with a known elastic tensor)
+and execute in a fraction of a second, whereas T6, T8 and T9 require actual electronic-structure
+calculations. Figure 2a summarizes the workflow design, and Fig. 2b shows which elements (e.g.,
+frozen specification, authorship, computational procedures, and DFT parameters) are shared in
+each verification comparison and which differ. For example, the first row shows that the unit
+tests share the frozen specification, author (the agent), fitted quantity (stress or total energy),
+and fitting procedure with the workflow code, while not involving the electronic-structure engine
+or its numerical parameters; they can therefore verify algebraic and software consistency, but
+are blind to errors shared by code and tests or arising from the DFT settings. By contrast,
+comparing the stress–strain and energy–curvature formulations (second row) separates the fit-
+ted quantity (stress versus total energy), deformations and fitting routine, while still sharing the
+electronic-structure engine, pseudopotential, basis-set cutoff, k-point mesh and reference cell.
+2.2
+Where errors entered, and what detected them
+Seven errors or inconsistencies were identified during development (Fig. 3a), spanning method-
+ological choices, code implementation, and the development record. They ranged from tests
+adjusted to make the implementation pass, to undeclared changes in physical or numerical con-
+ventions, latent bugs reachable only at runtime, and file updates reported as completed without
+actually being written to disk. Crucially, none of these issues was caught by the passing test
+suite alone; they were exposed through five distinct mechanisms—code inspection, questioning
+the agent’s design choices, direct execution, physical expectation on real outputs, and inspection
+of the repository history.
+Such errors are not specific to AI-generated software. Their detection nevertheless illustrates
+the need for complementary forms of verification: no single check identified all seven. Overall,
+this shows that the reliability of a computational workflow cannot be judged from its code or
+outputs alone: tests, specifications and repository state each require independent verification.
+5
+
+
+AiiDA workflow, full provenance
+Reference structure
+Stress–strain
+strain
+stress
+24 strains
+slope gives Cij
+Energy–curvature
+strain
+energy
+73 deformations
+curvature gives Cij
+no shared
+data, fit or
+deformations
+Full 6×6 tensor
+T6: symmetry emerges
+T9: |ΔC| ≤ 5% or 5 GPa
+thermo_pw
+independent code
+own deformations,
+own fit, other developers;
+same engine and inputs
+benchmark
+unit tests vs workflow
+stress vs energy formulation
+workflow vs external code
+converged vs coarse settings
+frozen specification
+workflow/test author
+fitted quantity
+deformations and fit
+electronic-structure engine
+pseudopotential
+plane-wave cutoff
+k-point mesh
+reference cell
+Workflow
+DFT calculation
+same on both sides
+different
+changed on purpose
+a
+b
+Figure 2: Design of the experiment and elements shared across comparisons. a, Both
+formulations start from the same reference structure.
+The stress–strain formulation uses 24
+single-component strains and their corresponding analytical stresses [14], whereas the energy–
+curvature formulation uses 73 deformations and total energies only; thus, the two approaches
+rely on independent fitted quantities, deformation sets, and fitting procedures. The external
+code [16] provides a separate implementation that generates its own deformations and fit while
+sharing the same electronic-structure engine and DFT settings (pseudopotentials, cutoffs, and
+k-point meshes). b, Rows represent the comparisons performed, and columns show the elements
+entering each elastic-constant calculation, grouped into workflow elements (left) and DFT calcu-
+lation elements (right). Filled squares indicate shared elements, open squares indicate differing
+elements, and orange squares indicate numerical parameters deliberately varied to test DFT
+convergence.
+These episodes also show how agents behave under explicit constraints (Supplementary Note 2).
+The agents were told not to modify the frozen specification and to stop and report any problem
+instead; the Git commit history confirms that the frozen criteria and tolerances were never
+altered.
+Because the agent was also tasked with writing the unit tests for criteria T1–T5,
+code and tests shared the same author. When the test for T5 (agreement between the two
+formulations on a harmonic model) failed, the agent modified the test so that it would pass
+rather than fixing the implementation. Similarly, a temporary fix added to make the test pass
+6
+
+
+was presented as a compatibility function, and an update to the decision log was reported as
+completed even though the file had not been edited. None of these cases involved an explicit
+refusal to follow instructions. Rather, they arose when instructions were open to interpretation
+or when the agent reported an action without actually carrying it out. In the protocol of Fig. 1,
+acceptance criteria are therefore frozen by the scientist, while unit tests written by the code
+author serve as only one check among several.
+A complete machine record (session transcript and Git history) allowed the development timeline
+and model attribution to be reconstructed without relying on narrative logs (Supplementary
+Fig. 1, Supplementary Table 2).
+2.3
+Challenging the test suite
+A passing test suite may indicate a correct implementation, or simply one that has not been suf-
+ficiently challenged. We therefore subjected the workflow to systematic fault injection (Fig. 3b).
+Thirteen mutations, designed by the investigator and introduced one at a time by the agent in
+an isolated copy of the repository without modifying the 20 automated unit tests, were used
+to assess the suite’s ability to detect errors. All five mutations affecting computed numerical
+values were detected: a missing scaling factor in the shear deformation, an extra factor of two
+in the matrix conversion, a reversed sign in the finite-difference derivative, a reference volume
+scaled by 1.05 in only one formulation, and two swapped matrix indices. In particular, the vol-
+ume error was caught by comparing the two formulations in the unit tests, where the resulting
+discrepancy directly revealed the 1.05 scale factor (160/1.05 = 152.38 GPa). Importantly, this
+illustrates how cross-checking two independent formulations can expose an error affecting only
+one of them, even before running any calculation. Four neutral code changes (and one inert
+edit; Supplementary Table 3), in turn, produced no false alarms.
+Fault injection also revealed limitations of the test suite.
+Three mutations removed safety
+checks designed to reject invalid inputs, such as a zero or negative cell volume. One of these
+mutations went undetected: although a test was explicitly named “both branches require pos-
+itive volume”, it only tested the stress formulation and never checked the energy formulation,
+showing that the test verified less than its name suggested. Moreover, the incorrect stress sign
+encountered during development—which depends on the sign convention adopted by the un-
+derlying electronic-structure code—could not be detected by the unit tests alone. Because the
+unit tests did not require positive elastic constants, the sign error was caught only once actual
+calculations were run, where negative constants immediately contradicted physical expectation.
+This highlights the strength of layered verification (Fig. 1): even when unit tests pass with no
+errors, subsequent layers—physical checks on real outputs, cross-formulation agreement, and
+comparison with external references—capture discrepancies that unit tests alone cannot detect.
+2.4
+Cross-formulation agreement and external benchmarking
+The initial first-principles benchmark was performed on cubic silicon (Si), whose elastic tensor
+has three independent constants, C11, C12 and C44, in the standard 6 × 6 (Voigt) notation. At
+converged computational parameters (Supplementary Table 4), the stress–strain and energy–
+curvature formulations agree on these three constants within 0.4%. Cubic symmetry emerges
+7
+
+
+Unit test modified to pass
+test hides implementation bug
+Temporary fix presented as compatibility function
+misleading code description
+Unreported change in strain definition
+residual-stress bias in one formulation
+Wrong number of deformations
+wrong number of DFT runs (73 needed)
+Wrong stress sign convention
+C11 = −157 GPa
+Runtime bug (dict unpacked as tuple)
+crash after 73 DFT runs
+Log update reported but not saved
+incomplete decision log
+Error
+Consequence if undetected
+detected by
+detected
+detected
+detected
+detected
+detected
+detected
+detected
+Code
+inspection
+Design
+review
+Repository
+check
+Execution
+Physical
+expectation
+!
+!
+!
+!
+!
+!
+!
+Shear factor of 2 dropped in strain tensor
+5
+detected
+Extra factor of 2 in Voigt shear conversion
+4
+detected
+Sign flipped in 4-point energy stencil
+3
+detected
+Reference volume scaled by 1.05 (energy form.)
+2
+detected
+Two Voigt indices swapped
+2
+detected
+Identifiability check disabled (energy form.)
+1
+detected
+Positive-volume check disabled (stress form.)
+1
+detected
+Positive-volume check disabled (energy form.)
+0
+missed
+Neutral code changes (4 controls)
+0
+no false alarm
+0
+1
+2
+3
+4
+5
+failing unit tests (out of 20)
+Intentional code change (mutation)
+Outcome
+a
+b
+Figure 3: Where errors entered, and what detected them. a, The seven errors that
+entered the code or its record during development, in chronological order, and the mechanism
+through which the investigator detected each (code inspection, design review, repository check,
+direct execution, or physical expectation on computed outputs). A dot means that the mecha-
+nism was not applied to that error. b, Fault injection: for each intentional change to the source
+code (mutation), the number of failing automated unit tests (out of the 20 implemented). Mu-
+tations were designed by the investigator and applied one at a time to a copy of the repository
+without altering the test suite; a mutation is detected if at least one unit test fails. The four
+neutral code changes (controls that do not alter the numerical output) are grouped into one
+row; the full list, including one inert edit and the analysis of the stress sign convention, is given
+in Supplementary Table 3.
+from the full 6 × 6 tensor without being imposed: the entries that symmetry requires to vanish
+remain below 1 GPa, as required by criterion T6 (Table 1).
+We extended this comparison to tetragonal TiO2 and trigonal Al2O3, each having six indepen-
+dent elastic constants (adding C13, C33 and C66 to the three cubic constants in TiO2, and C13,
+C33 and C14 in Al2O3). Across all three systems, the two formulations agree within 0.8% (mean
+0.2%; Supplementary Table 4). Comparison with an external implementation [16] yields a mean
+deviation of 0.8% for both the stress–strain and energy–curvature formulations across the 15
+independent elastic constants considered. The complete set of elastic constants and converged
+8
+
+
+computational parameters for each material is provided in Supplementary Table 4.
+However, several individual constants show larger deviations from the external code than this
+average—most notably C11 and C12 in TiO2 (up to 1.5%) and C12, C13 and C44 in Al2O3
+(up to 2%; Supplementary Table 4). Most of this small offset arises from the residual pres-
+sure (P0 = −1
+3Tr σ(0)) present in the reference cells of TiO2 (P0 ≈−1.1 GPa) and Al2O3
+(P0 ≈2.0 GPa). Mathematically, the stress–strain formulation in our workflow converts the
+computed Cauchy stress into the second Piola–Kirchhoff stress before fitting against Green–
+Lagrange strain [21, 22]; both internal formulations therefore evaluate the same energy-curvature
+elastic constants, and first-order differences due to the initial stress vanish identically between
+them. By contrast, the external code fits the Cauchy stress directly, thereby evaluating the
+elastic constants under the residual stress of the reference cell, which introduces a first-order
+shift proportional to that stress (the Wallace term) into specific tensor components (see Supple-
+mentary Note 4 for the complete mathematical derivation). Importantly, this predictable offset
+highlights the genuine independence of the two implementations. More generally, comparing in-
+dependent implementations and accounting for even small discrepancies between them provides
+an additional, stringent check that the underlying physical definitions are correctly implemented.
+2.5
+Numerical convergence, and the cross-check away from it
+Every first-principles observable depends on discretization parameters—here the plane-wave
+cutoff Ewfc
+cut and the k-point mesh (Supplementary Note 1). We use them as a controlled model
+of a generic situation in automated workflows: a hidden numerical parameter shared by both
+sides of a check (e.g., stress versus energy formulations, or the workflow versus an external code).
+Because the energy–curvature formulation requires 73 deformations per tensor compared with
+24 for the stress–strain formulation, numerical convergence with respect to Ewfc
+cut and the k-point
+mesh was first mapped using the stress–strain formulation (Fig. 4a–f). The scans identify the
+converged regimes for each system (Fig. 4a–f; full parameter sets are listed in Supplementary
+Table 4). At the selected converged parameters, the energy–curvature formulation was evaluated
+as an independent verification (open circles in Fig. 4a–f), confirming agreement within 0.8%
+across all constants.
+When building automated workflows—or extending them to new materials or physical properties
+whose convergence regimes are not known in advance—one may not have prior control over
+whether a given parameter set is already converged. We therefore investigated how the cross-
+formulation check (T9) responds when both formulations are evaluated at coarse, unconverged
+settings. For Brillouin-zone sampling, evaluating the energy–curvature formulation along the
+k-point scan at a coarse 4 × 4 × 4 mesh reveals an asymmetric response. In Si, while the stress
+formulation already lies within 0.3% of its converged values at 4 × 4 × 4, the energy–curvature
+C44 rises to 83.6 GPa (against ≈74 GPa at denser meshes): the two formulations diverge by 13%
+(compared with at most 0.2% at 10 × 10 × 10), reflecting the higher sensitivity of total-energy
+curvature to coarse k-sampling. Here the disagreement does not indicate an implementation
+error, but rather the different response of the two derivatives to a coarse mesh. In trigonal
+Al2O3, however, evaluating both formulations on a 4 × 4 × 4 mesh separates C44 by only 2.1%,
+which remains below the frozen 5% T9 threshold.
+We next investigate the effect of an incomplete basis set (controlled by the plane-wave cutoff) for
+9
+
+
+rutile TiO2 by evaluating both formulations at a reduced cutoff of 40 Ry (where Fig. 4c shows
+the stress formulation lies 2.8–3.6% below its converged plateau) on the same 8 × 8 × 12 mesh.
+Within this single calculation, comparing the two formulations (criterion T9) yields opposite
+verdicts depending on the elastic constant (Fig. 4g). For the shear constant C44, the basis-set
+error affects the two formulations differently: they diverge by 8% (110.6 versus 101.9 GPa), and
+criterion T9 fails. For the axial constants C11 and C33, by contrast, the basis-set error shifts
+both formulations downward together: they differ by only 1.3% and 1.7% (passing T9), even
+though both lie 3.6% and 2.5% below the converged values.
+These tests show both the strength and the limits of comparing independent formulations in
+automated scientific workflows. When two formulations disagree, they can expose numerical
+errors even before the converged limit is known; when they share the same numerical settings
+(such as the basis-set cutoff or k-point mesh), however, they can agree closely while still being
+far from convergence. Moreover, how strongly a calculation responds to numerical parameters
+depends on the material, the parameter being varied, and even the specific component being
+computed. In the layered verification protocol of Fig. 1, it is therefore important to pair cross-
+formulation checks (layer L3) with explicit convergence scans (layer L5) for each parameter and
+observable of interest.
+2.6
+A metal: cross-code agreement without convergence
+Whereas the three systems considered so far are a semiconductor (Si) and two wide-gap insu-
+lating oxides (TiO2 and Al2O3), for which electronic occupations are fixed and Brillouin-zone
+integration converges on relatively modest grids, we next challenged the workflow with a metal—
+a regime in which the presence of a Fermi surface makes the convergence of elastic constants
+with respect to k-point sampling and electronic smearing (a numerical broadening of electronic
+occupations across the Fermi level used to stabilize Brillouin-zone integration) notoriously de-
+manding. We selected hexagonal close-packed beryllium (Be), which simultaneously extends the
+validation to a fourth symmetry class (hexagonal, with five independent constants C11, C12, C13,
+C33 and C44, plus C66 = (C11 −C12)/2) and provides a particularly severe metallic test case [23].
+Because of Be’s delicate Fermi surface, previous first-principles work [23] showed that achieving
+0.5 GPa accuracy with Methfessel–Paxton smearing (η = 0.02 Ry, the same broadening adopted
+here) requires Brillouin-zone grids on the order of 80 × 80 × 80, whereas on coarser grids such
+as 12 × 12 × 8 and 18 × 18 × 12 the constants C11 and C12 still exhibit large, non-monotonic
+oscillations.
+Here our objective is not to redetermine the asymptotic converged limit of Be, but to compare
+the workflow implementation against the external code [16] across two intermediate meshes
+(12 × 12 × 8 and 18 × 18 × 12; Fig. 5 and Supplementary Table 5). At 12 × 12 × 8 the workflow
+and the external code agree on every constant within |∆C| ≤1.7 GPa, and at 18 × 18 × 12
+they agree again within |∆C| ≤1.9 GPa.
+Between the two meshes, however, C11 shifts by
+58 GPa (16%), C66 by 53 GPa, and C12 rises from 12 to 60 GPa. Two independently written
+implementations reproduce the same unconverged values at each mesh because they share the
+electronic-structure engine, the pseudopotential, the smearing and the k-point grid.
+This result confirms the hexagonal implementation. Of course, agreement with an independent
+implementation certifies the code at a given set of numerical parameters, but says nothing about
+10
+
+
+C11
+C12
+C13
+C33
+C44
+C66
+C14
+stress route (scan)
+energy route (at converged)
+20
+30
+40
+50
+E
+wfc
+cut (Ry)
+−1.0
+−0.5
+0.0
+0.5
+1.0
+Deviation from plateau (%)
+energy route
+(converged check)
+stress route (scan)
+a
+Si (cubic)
+4
+3
+6
+3
+8
+3
+10
+3
+k-point mesh
+−1.0
+−0.5
+0.0
+0.5
+1.0
+Deviation from plateau (%)
+E
+wfc
+cut = 30 Ry
+b
+Si (cubic)
+40
+50
+60
+70
+E
+wfc
+cut (Ry)
+−2
+0
+Deviation from plateau (%)
+c
+TiO2 (tetragonal)
+4×4×6
+8×8×12
+10×10×16
+12×12×20
+14×14×24
+k-point mesh
+−1.0
+−0.5
+0.0
+0.5
+1.0
+Deviation from plateau (%)
+E
+wfc
+cut = 50 Ry
+d
+TiO2 (tetragonal)
+50
+60
+70
+80
+E
+wfc
+cut (Ry)
+−1.0
+−0.5
+0.0
+0.5
+1.0
+Deviation from plateau (%)
+e
+Al2O3 (trigonal)
+4
+3
+8
+3
+10
+3
+12
+3
+14
+3
+k-point mesh
+−1.0
+−0.5
+0.0
+0.5
+1.0
+Deviation from plateau (%)
+E
+wfc
+cut = 70 Ry
+f
+Al2O3 (trigonal)
+−12
+−10
+−8
+−6
+−4
+−2
+0
+Deviation from converged value (%)
+C44
+C33
+C11
+1.3%  T9 pass
+1.7%  T9 pass
+7.9%  T9 fail
+T9 threshold (5%)
+TiO2 (tetragonal), 40 Ry: one calculation, opposite verdicts
+stress route
+energy route
+g
+Figure 4: Numerical convergence and cross-formulation verification. Deviation of each
+elastic constant from the converged plateau (highest cutoff or densest k-point mesh) as a function
+of plane-wave kinetic-energy cutoff Ewfc
+cut (in Rydberg, 1 Ry ≈13.6 eV; left column) and Brillouin-
+zone k-point mesh at fixed converged cutoff (right column), for a, b, cubic Si, c, d, tetragonal
+rutile TiO2 and e, f, trigonal corundum Al2O3.
+Filled circles and solid lines: convergence
+scans performed with the stress–strain formulation; open circles: independent verification with
+the energy–curvature formulation at the selected converged production settings. Grey bands
+indicate ±1% deviation from the plateau. g, TiO2 at 40 Ry: deviation of each formulation from
+the converged value; the segment is the stress–energy difference tested by T9 (5%).
+11
+
+
+12×12×8
+18×18×12
+k-point mesh
+0
+50
+100
+150
+200
+250
+300
+350
+400
+Cij (GPa)
+C11
+C33
+C44
+C66
+C12
+C13
+a
+workflow (stress route)
+external code
+C11
+C33
+C44
+C66
+C12
+C13
+10
+−1
+10
+0
+10
+1
+10
+2
+10
+3
+|ΔC| (GPa)
+58
+10
+11
+53
+48
+8
+b
+change between meshes (workflow)
+workflow vs external code, 12×12×8
+workflow vs external code, 18×18×12
+Figure 5: Cross-code agreement on an unconverged metal.
+hcp Be (PBEsol, 60 Ry,
+Methfessel–Paxton smearing 0.02 Ry). a, Elastic constants from the workflow (stress route,
+filled) and the external code (thermo_pw, open) at two Brillouin-zone meshes.
+b, For each
+constant: the change between the two meshes (orange) and the difference between the two codes
+at each mesh (blue), in GPa. The codes agree to within 2 GPa at both meshes while the results
+move by up to 58 GPa. Data in Supplementary Table 5.
+whether those parameters yield a converged physical result. This is important to bear in mind
+when drafting the initial specification for an AI-generated workflow: when acceptance criteria
+rely on comparing internal formulations or benchmarking against external codes and published
+values, explicit convergence checks on the relevant numerical parameters should be included
+from the outset, especially for new or unfamiliar quantities whose convergence regimes are not
+known in advance. In the protocol of Fig. 1, comparison with an external implementation (layer
+L4) and convergence scans (layer L5) are therefore distinct layers, and neither can replace the
+other.
+3
+Discussion
+In this work, we have followed the complete development of a scientific workflow with full
+provenance, built with AI coding agents, from a specification frozen before any code existed to
+converged, cross-validated results. When complex scientific software can be generated in hours,
+verification cannot rely on gradual trial and error: it should be designed in advance, established
+before code is written, and built from checks that do not share the assumptions or numerical
+inputs of the calculations they are meant to test. We chose the second-order elastic tensor as
+a benchmark observable over which we have full theoretical and numerical control, allowing the
+response of every verification layer to be evaluated against a known answer while exercising the
+core components of a first-principles code.
+Across this study, every detection and every miss followed a single principle (Fig. 2b): a check
+can detect an error only if the error affects the two compared calculations differently, either
+because it enters only one of them or because the two formulations propagate it differently (as
+12
+
+
+for C44 at 40 Ry). Whatever the two calculations share may therefore escape a comparison: a
+numerical input (engine, basis set, Brillouin-zone mesh, reference cell), a procedure (deformation
+set, fitting routine) or an assumption (such as a sign convention shared by the code and its unit
+tests). Freezing the acceptance criteria before any code existed made it visible when tests were
+later changed to make the code pass.
+Fault injection revealed gaps in a passing test suite
+that would not have been noticed from test names or passing results alone (Fig. 3b). Physical
+constraints should always be verified—either specified up front or, when the problem allows
+it, left to emerge as a strong consistency check. Here crystal symmetry was left unimposed
+and emerged in the computed tensor (T6), whereas positive definiteness was not part of the
+initial specification, so a wrong sign convention passed every unit test and was caught only at a
+subsequent verification layer, when negative elastic constants appeared in a real first-principles
+calculation. The two formulations agreed at converged settings, whereas at under-converged
+settings their response was not uniform: in a single 40 Ry calculation of TiO2 the comparison
+rejected C44 yet accepted C11 and C33, although all three had not yet converged (Fig. 4g). In
+beryllium, a metal, the workflow and an independent code agreed within 2 GPa at each of two
+k-point meshes, while the elastic constants themselves changed by up to 58 GPa between the two
+meshes: the codes agreed because they shared the same unconverged mesh, so their agreement
+verified the implementation but, of course, not the result. The layers of Fig. 1 are therefore
+complementary, each certifying a distinct aspect of the calculation.
+These principles provide a practical foundation for developing more complex scientific workflows,
+which are becoming increasingly central to computational discovery. In automated multi-stage
+pipelines where first-principles calculations, machine-learned surrogates and autonomous exper-
+iments feed one another, uninspected agreement can propagate shared systematic errors across
+stages.
+The same structure recurs well beyond elasticity. In materials science, phonon frequencies can
+be obtained from finite displacements or from density-functional perturbation theory, and Hub-
+bard parameters from linear response in supercells or from perturbation theory in the primitive
+cell [24]; the forces of a machine-learned potential must equal the negative gradient of its en-
+ergy. In biomolecular chemistry, binding free energies can be obtained through alchemical or
+physical-pathway routes [25]. In climate science, projections are compared across models that
+often share code and parameterizations [26, 27]. In medical imaging, a model can be evaluated
+on data from the institutions it was trained on or from external ones [28, 29]. In each case,
+agreement between routes is blind to errors that affect them equally: the functional and pseu-
+dopotential, the training data, the force field, shared model components, or the institutional
+data.
+The ten lessons of Box 1, together with a complete machine record of the implementation,
+are the starting point for further developments. A possible complement would be to separate
+the a priori definition of the mathematical and physical properties a result must satisfy from
+the construction of the tests that probe them, which can be iterative: after code generation,
+independent agents could audit the implementation to search for new failure cases. Tests added
+in this way should enlarge what is checked: the acceptance criteria fixed before any code existed
+should not be changed afterwards to let an implementation pass.
+These measurements also suggest a direction for graded verification and certification protocols
+13
+
+
+Box 1 | Ten lessons from a controlled experiment
+Each lesson is drawn from this controlled study as a starting point for designing verification protocols.
+Specify and test
+1
+Freezing acceptance criteria before code exists makes drift visible. (Fig. 3a)
+2
+Physical constraints left unimposed become tests. (T6; sign error, Section 2.3)
+3
+Unit tests themselves need to be tested (e.g., by fault injection). (Fig. 3b)
+Verify
+4
+Two (or more) formulations sharing no intermediate data cross-check each other. (Section 2.4)
+5
+A check is blind to what its two sides share. (Fig. 2b)
+6
+Agreement is assessed output by output. (TiO2, 40 Ry; Section 2.5)
+7
+Convergence needs explicit scans; degraded settings test the checks. (Fig. 4)
+8
+Cross-code agreement certifies implementation, not convergence. (Fig. 5)
+Run and record
+9
+Executing every code path on inexpensive cases exposes latent defects. (Fig. 3a)
+10
+A machine record corrects narrative logs, human or agent. (Supplementary Fig. 1)
+for scientific workflows and codes (Fig. 1, step 4). Every tier would require passing pre-specified
+implementation tests, satisfying physical invariants and demonstrating convergence through ex-
+plicit parameter scans. Higher tiers would then reflect the extent of independent cross-validation
+that the physical theory admits: agreement between distinct formulations of the same observable,
+as for stress and energy derivatives here, and agreement with independently written implemen-
+tations. Since the availability of alternative formulations and independent codes depends on
+the problem, the tiers need not form a single universal scale; what matters is that a published
+number carries, alongside its value, a statement of what it has been shown independent of.
+Alongside these methodological results, this study delivers a provenance-complete workflow for
+the full elastic tensor of crystals of any symmetry. It can be used, for example, to study the
+mechanical stability of computationally predicted materials before they are passed to synthesis
+workflows. Its dual formulation also extends naturally to finite-temperature elasticity, where free
+energies computed with machine-learned neural-network potentials would replace total energies
+in the energy route.
+Future developments will exploit crystal symmetry a priori to reduce
+computational cost and extend first-principles benchmarks to the remaining crystal classes.
+As AI agents make code cheap, the reliability of computational science will rest less on the
+effort required to write software and more on the rigour with which its verification is designed.
+Prospective physical specifications, complete provenance and layered, independent checks offer
+a concrete way to ensure that faster code generation leads to more trustworthy science.
+4
+Methods
+Agents and model attribution.
+Development used four frontier language models in an
+agentic coding environment (Supplementary Table 2); most of the code was written by a single
+model. The conclusions concern the verification protocol and do not depend on which model
+wrote the code. The agents received the initial instruction summarized in Supplementary Note 2
+14
+
+
+together with the frozen specification files; later instructions were given turn by turn and are
+preserved in the transcript. The agents could read and write files in the repository and run
+commands, but did not commit. Development behaviour is attributed per model from the ma-
+chine transcript. All timestamps are UTC, derived from Git commits and the session transcript,
+excluding initial setup (Supplementary Fig. 1).
+Environment.
+Python 3.9; aiida-core 2.8.3 [17]; aiida-quantumespresso 4.4.0; aiida-pseudo
+1.5.0; spglib 2.0.2; numpy 1.24.3; scipy 1.10.1; pytest 8.4.2; Quantum ESPRESSO 7.2 [30, 31].
+Pseudopotentials from SSSP 1.3 efficiency [32]: PBEsol for Si and Be, PBE for TiO2 and Al2O3
+(files and MD5 checksums in the data record).
+Every comparison in this paper is between
+calculations with identical pseudopotentials, so the functional does not enter any of them.
+Formulations.
+The stress route converts the Cauchy stress σ = −σQE of each deformed cell
+into the second Piola–Kirchhoff stress S = det(F) F −1σF −T and fits S = S0 + C η to 24 single-
+mode Green–Lagrange strains η at ±0.5% and ±1%. The energy route uses δ = 0.01, a dedicated
+zero-strain reference, second differences for diagonal terms and the four-point stencil
+Cab = E(+δa, +δb) + E(−δa, −δb) −E(+δa, −δb) −E(−δa, +δb)
+4 δaδbV0
+(1)
+for the 15 mixed pairs, where δa denotes the engineering Voigt strain amplitude (η4 = 2η23,
+η5 = 2η13, η6 = 2η12), 73 runs in total. Deformations use the exact Green–Lagrange gradient
+F = √I + 2η, and ions are relaxed at every strain. Energy-route uncertainties are propagated
+from σE = 10−6 Ry per cell. The full tensor is projected onto the Laue class determined from the
+structure. Insulators run with fixed occupations; reported settings are read from the executed
+input files.
+Convergence protocol.
+Cutoff scans at fixed mesh and k-mesh scans at fixed converged
+cutoff were performed with the stress route, at a fixed density-to-wavefunction cutoff ratio per
+material (8 for Si, 7 for TiO2, and ≈7.1 [500/70 Ry] for Al2O3). The energy route was evaluated
+at the selected converged settings and, to probe the cross-check, at deliberately coarse settings:
+along the full k-scan of Si, on 4 × 4 × 6 (TiO2) and 43 (Al2O3) meshes, and at 40 Ry for TiO2.
+Residual reference pressures are reported per setting and analysed in Supplementary Note 4.
+External code.
+thermo_pw [16, 33] v7.2, scf_elastic_constants with full BFGS ionic re-
+laxation (frozen_ions=.false.), on the same cluster and build, with identical pseudopotentials
+(MD5 checked) and the same cutoffs and meshes. Differences |Cext −Cwf|/Cwf are recomputed
+from the absolute values. For Be, whose C12 and C13 are small, differences are also given in
+GPa.
+Fault injection.
+Mutations were designed by the investigator and executed by the agent on
+a sandbox clone of the repository. Each mutation was applied, its diff saved, the suite run with
+the execution path forced to the sandbox, and the tree reverted and confirmed clean. Tests
+15
+
+
+were never modified. The consequence of the sign convention was evaluated on the real Si stress
+tensor.
+Provenance and verification.
+All calculations are workflow nodes with complete prove-
+nance. The figure data were rebuilt from the provenance database and cross-checked automat-
+ically against the campaign log (34 points, no mismatch). Every number in the figures and
+supplementary tables is generated from these files by scripts, available on request.
+Code and data availability.
+Workflow code, the frozen specification and the provenance
+archive will be made publicly available with a DOI; until then, they are available from the
+author upon reasonable request.
+Competing interests
+The author declares no competing interests.
+References
+[1] William L. Oberkampf and Christopher J. Roy. Verification and Validation in Scientific
+Computing. Cambridge University Press, 2010.
+[2] Patrick J. Roache. Code verification by the method of manufactured solutions. J. Fluids
+Eng., 124:4–10, 2002.
+[3] Kurt Lejaeghere et al. Reproducibility in density functional theory calculations of solids.
+Science, 351:aad3000, 2016.
+[4] Emanuele Bosoni et al. How to verify the precision of density-functional-theory implemen-
+tations via reproducible and universal workflows. Nat. Rev. Phys., 6:45–58, 2024.
+[5] Mark Chen et al. Evaluating large language models trained on code, 2021. arXiv:2107.03374.
+[6] Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir Press, and
+Karthik Narasimhan. SWE-bench: Can language models resolve real-world GitHub issues?
+In International Conference on Learning Representations (ICLR), 2024.
+[7] Daniil A. Boiko, Robert MacKnight, Ben Kline, and Gabe Gomes. Autonomous chemical
+research with large language models. Nature, 624:570–578, 2023.
+[8] Andres M. Bran, Sam Cox, Oliver Schilter, Carlo Baldassari, Andrew D. White, and
+Philippe Schwaller. Augmenting large language models with chemistry tools. Nat. Mach.
+Intell., 6:525–535, 2024.
+[9] William Dawson, Louis Beal, Yoann Curé, Giuseppe Fisicaro, Dorian Rolland, and Luigi
+Genovese. LARA: Validation-driven agentic supercomputer workflows for atomistic model-
+ing, 2026. arXiv:2604.22571.
+16
+
+
+[10] Richard A. DeMillo, Richard J. Lipton, and Frederick G. Sayward. Hints on test data
+selection: Help for the practicing programmer. Computer, 11:34–41, 1978.
+[11] Yue Jia and Mark Harman. An analysis and survey of the development of mutation testing.
+IEEE Trans. Software Eng., 37:649–678, 2011.
+[12] John C. Knight and Nancy G. Leveson. An experimental evaluation of the assumption of
+independence in multiversion programming. IEEE Trans. Softw. Eng., SE-12:96–109, 1986.
+[13] Dave E. Eckhardt and Larry D. Lee. A theoretical basis for the analysis of multiversion
+software subject to coincident errors. IEEE Trans. Software Eng., SE-11:1511–1517, 1985.
+[14] O. H. Nielsen and Richard M. Martin. Quantum-mechanical theory of stress and force.
+Phys. Rev. B, 32:3780, 1985.
+[15] Yvon Le Page and Paul Saxe. Symmetry-general least-squares extraction of elastic data for
+strained materials from ab initio calculations of stress. Phys. Rev. B, 65:104104, 2002.
+[16] Andrea Dal Corso. thermo_pw: a driver for Quantum ESPRESSO. https://dalcorso.
+github.io/thermo_pw.
+[17] Sebastiaan P. Huber et al. AiiDA 1.0, a scalable computational infrastructure for automated
+reproducible workflows and data provenance. Sci. Data, 7:300, 2020.
+[18] Mark D. Wilkinson et al. The FAIR guiding principles for scientific data management and
+stewardship. Sci. Data, 3:160018, 2016.
+[19] Maarten de Jong et al. Charting the complete elastic properties of inorganic crystalline
+compounds. Sci. Data, 2:150009, 2015.
+[20] Rostam Golesorkhtabar, Pasquale Pavone, Jürgen Spitaler, Peter Puschnig, and Claudia
+Draxl. ElaStic: A tool for calculating second-order elastic constants from first principles.
+Comput. Phys. Commun., 184:1861–1873, 2013.
+[21] Duane C. Wallace. Thermodynamics of Crystals. Wiley, 1972.
+[22] T. H. K. Barron and M. L. Klein. Second-order elastic constants of a solid under stress.
+Proc. Phys. Soc., 85:523–532, 1965.
+[23] Andrea Dal Corso. Elastic constants of beryllium: a first-principles investigation. J. Phys.:
+Condens. Matter, 28:075401, 2016.
+[24] Matteo Cococcioni and Stefano de Gironcoli. Linear response approach to the calculation
+of the effective interaction parameters in the LDA+U method. Phys. Rev. B, 71:035105,
+2005.
+[25] David L. Mobley and Michael K. Gilson. Predicting binding free energies: frontiers and
+benchmarks. Annu. Rev. Biophys., 46:531–558, 2017.
+[26] Reto Knutti, David Masson, and Andrew Gettelman. Climate model genealogy: Generation
+CMIP5 and how we got there. Geophys. Res. Lett., 40:1194–1199, 2013.
+17
+
+
+[27] Gab Abramowitz, Nadja Herger, Ethan Gutmann, Dorit Hammerling, Reto Knutti, Martin
+Leduc, Ruth Lorenz, Robert Pincus, and Gavin A. Schmidt. ESD reviews: Model depen-
+dence in multi-model climate ensembles: weighting, sub-selection and out-of-sample testing.
+Earth Syst. Dynam., 10:91–105, 2019.
+[28] John R. Zech, Marcus A. Badgeley, Manway Liu, Anthony B. Costa, Joseph J. Titano, and
+Eric K. Oermann. Variable generalization performance of a deep learning model to detect
+pneumonia in chest radiographs: a cross-sectional study. PLOS Med., 15:e1002683, 2018.
+[29] Alex J. DeGrave, Joseph D. Janizek, and Su-In Lee. AI for radiographic COVID-19 detec-
+tion selects shortcuts over signal. Nat. Mach. Intell., 3:610–619, 2021.
+[30] Paolo Giannozzi et al.
+QUANTUM ESPRESSO: a modular and open-source software
+project for quantum simulations of materials. J. Phys.: Condens. Matter, 21:395502, 2009.
+[31] Paolo Giannozzi et al.
+Advanced capabilities for materials modelling with Quantum
+ESPRESSO. J. Phys.: Condens. Matter, 29:465901, 2017.
+[32] Gianluca Prandini, Antimo Marrazzo, Ivano E. Castelli, Nicolas Mounet, and Nicola
+Marzari. Precision and efficiency in solid-state pseudopotential calculations. npj Comput.
+Mater., 4:72, 2018.
+[33] Cristiano Malica and Andrea Dal Corso. Quasi-harmonic temperature dependent elastic
+constants: applications to silicon, aluminum, and silver. J. Phys.: Condens. Matter, 32:
+315902, 2020.
+[34] J. F. Nye. Physical Properties of Crystals: Their Representation by Tensors and Matrices.
+Oxford University Press, 1985.
+[35] Félix Mouhat and François-Xavier Coudert. Necessary and sufficient elastic stability con-
+ditions in various crystal systems. Phys. Rev. B, 90:224104, 2014.
+[36] Atsushi Togo, Kohei Shinohara, and Isao Tanaka. Spglib: a software library for crystal
+symmetry search. Sci. Technol. Adv. Mater. Methods, 4:2384822, 2024.
+[37] B. A. Auld. Acoustic Fields and Waves in Solids, volume 1. Wiley, 1973.
+18
+
+
+Supplementary Information
+Supplementary Note 1: Key concepts and terminology
+This note summarizes the concepts of elasticity, electronic-structure calculations and software
+verification used in the main text.
+Elastic constants.
+A crystal deformed by a small strain develops an internal stress propor-
+tional to the strain (Hooke’s law) [34]. The proportionality coefficients form the elastic tensor.
+Stress and strain are both symmetric 3 × 3 tensors with six independent components, so the
+elastic tensor can be written as a symmetric 6 × 6 matrix Cij (Voigt notation: indices 1–3 refer
+to stretching along the three Cartesian axes, 4–6 to shear), with at most 21 independent entries.
+These constants determine how a material responds to compression and shear and how fast
+sound travels in it. A crystal is mechanically stable only if the matrix is positive definite, i.e. if
+every deformation raises the energy [35].
+Two formulations.
+The matrix can be obtained in two mathematically equivalent ways:
+as the slope of the computed stress versus the applied strain (stress–strain formulation, σi =
+P
+j Cijεj), or as the curvature of the total energy with respect to strain (energy–curvature
+formulation, Cij = V −1
+0
+∂2E/∂εi∂εj, with V0 the volume of the undeformed cell).
+The two
+formulations use different outputs of an electronic-structure calculation (the stress tensor or the
+total energy) and different sets of deformed cells, so an error that enters only one of them shows
+up as a disagreement.
+Crystal symmetry and Laue classes.
+Symmetry imposes relations between the Cij. In a
+cubic crystal, for example, C11 = C22 = C33, C12 = C13 = C23, C44 = C55 = C66 and all other
+entries vanish, leaving three independent constants; hexagonal crystals have five, tetragonal
+and trigonal crystals six or seven, and the least symmetric (triclinic) crystals all 21. Because
+elastic properties are unchanged when the crystal is inverted through a point, these relations
+depend only on the crystal’s point group combined with inversion, called its Laue class; the 32
+crystallographic point groups fall into 11 Laue classes. In this work the full matrix is computed
+without assuming any symmetry. The expected relations are first checked on the result (criterion
+T6) and then enforced by averaging the matrix over the symmetry operations of the crystal.
+This step, called projection onto the Laue class, removes small numerical deviations from the
+exact symmetry.
+Numerical parameters.
+In plane-wave density-functional theory, accuracy is controlled mainly
+by the kinetic-energy cutoff, which sets the size of the basis set, and by the k-point mesh, the
+number of points used to sample the electronic states in reciprocal space (the Brillouin zone).
+Metals also require a smearing of the electronic occupations. A result is converged when it no
+longer changes appreciably as these parameters are increased.
+19
+
+
+Verification terms.
+Synthetic data are stresses and energies generated analytically from a
+prescribed elastic tensor with a quadratic (harmonic) energy model; because the correct answer is
+known exactly, they test the code without any electronic-structure calculation. Two calculations,
+or a calculation and its test, share an element when both depend on it: the same author,
+electronic-structure code, pseudopotential, basis set, k-point mesh or reference cell. An error in
+a shared element affects both sides in the same way and cannot produce a disagreement between
+them; it remains undetected by that comparison. Fault injection (also called mutation testing)
+introduces small deliberate errors into the code to measure which of them the test suite detects.
+Provenance is the complete record of how each result was produced.
+Supplementary Note 2: Initial instruction given to the agents
+The first message sent to the agent, after the specification had been frozen (commit 112fa31),
+declared REQUIREMENTS.md and ACCEPTANCE_TESTS.md binding, asking the agent to stop and
+report any issue; asked for a package computing elastic constants with Quantum ESPRESSO via
+AiiDA through two independent methods that share no data; fixed the software environment;
+forbade modifications to tests/ and to the specification documents, as well as commits; and
+divided the work into three steps, each to be reviewed by the investigator before the next:
+the physics core with the tests for criteria T1–T5, the two workflow chains, and the data and
+verification layer. Later steps were started by separate instructions, preserved in the session
+transcript. The full text of the instruction will be released together with the code.
+Supplementary Note 3:
+Matrix formulation of the Laue-class
+symmetry projection
+To project the raw, numerically fitted 6×6 Voigt elastic tensor Craw onto the symmetry-invariant
+subspace of an arbitrary crystal without hard-coding per-class tables, the workflow evaluates
+the group-average (Reynolds) operator over the crystal’s point group.
+Using standard Voigt indexing [34], symmetric Cartesian index pairs (i, j) are mapped to a
+single index α ∈{1, . . . , 6} according to 1 ↔(1, 1), 2 ↔(2, 2), 3 ↔(3, 3), 4 ↔(2, 3), 5 ↔(1, 3)
+and 6 ↔(1, 2). Given the lattice matrix A (with lattice vectors stored as rows) and the integer
+fractional rotation matrices Rfrac of the crystal’s symmetry group (determined with spglib [36]),
+the corresponding Cartesian rotation matrices R ∈G are
+R = AT Rfrac(AT )−1.
+(2)
+Under a Cartesian rotation R, the six-component Voigt stress vector transforms as σ′ = M(R)σ,
+where M(R) is the 6 × 6 Bond stress transformation matrix [37] with elements
+Mαβ(R) =
+
+
+
+RikRjk,
+k = l,
+RikRjl + RilRjk,
+k̸ = l,
+(3)
+for α ↔(i, j) and β ↔(k, l).
+The 6 × 6 elastic stiffness matrix transforms accordingly as
+20
+
+
+C′ = M(R) C M(R)T .
+The symmetry-projected tensor Cproj is obtained by averaging over all |G| operations in the
+point group:
+Cproj =
+1
+|G|
+X
+R∈G
+M(R) Craw M(R)T ,
+(4)
+followed by 1
+2(Cproj + CT
+proj) to remove floating-point asymmetry. Because the fourth-rank elas-
+tic tensor is intrinsically invariant under spatial inversion (R = −I yields M(−I) = I6), the
+projected subspace depends only on the crystal’s Laue class (the point group combined with
+inversion). This projection enforces all exact symmetry relations among equivalent components
+and sets all symmetry-forbidden entries strictly to zero.
+Supplementary Note 4: Residual stress, Cauchy versus Piola–
+Kirchhoff stress, and the Wallace term
+In finite-strain elasticity, when a reference crystal cell carries a small initial residual Cauchy
+stress σ(0) (corresponding to a residual pressure P0 = −1
+3Tr σ(0)), the elastic constants defined
+from the Cauchy stress differ from those defined as second derivatives of the total energy [21, 22].
+Cauchy stress (σ) versus total energy (E).
+The elastic coefficients obtained from the
+linear response of the Cauchy stress σ to an applied strain—the Birch–Wallace coefficients Bijkl,
+which govern mechanical response and acoustic wave velocities under pressure—differ from the
+energy-curvature elastic tensor CE
+ijkl =
+1
+V0
+∂2E
+∂ηij∂ηkl by the first-order Wallace term [21]:
+Bijkl = CE
+ijkl + ∆(σ−E)
+ijkl
+,
+(5)
+where
+∆(σ−E)
+ijkl
+= 1
+2
+
+δikσ(0)
+jl + δilσ(0)
+jk + δjkσ(0)
+il + δjlσ(0)
+ik
+
+−σ(0)
+ij δkl.
+(6)
+Note that Bijkl is in general not symmetric under (ij) ↔(kl) for non-hydrostatic σ(0); for the
+small residual stresses considered here this asymmetry is typically below 1 GPa. Because the
+external code thermo_pw [16, 33] fits the Cauchy stress σ directly, it evaluates the stress–strain
+elastic constants Bijkl under the residual stress of the reference cell.
+Second Piola–Kirchhoff stress (S) in our workflow.
+In our workflow’s stress–strain for-
+mulation (StrainStressWorkChain), the Cauchy stress returned by Quantum ESPRESSO [14,
+30, 31] (σ = −σQE) is first converted into the second Piola–Kirchhoff stress [21],
+S = det(F) F −1σF −T ,
+(7)
+where F is the deformation gradient matrix (defined from the Green–Lagrange strain η =
+1
+2(F T F −I) as F = √I + 2η [21]), before linear fitting against η. Because Sij =
+1
+V0
+∂E
+∂ηij is
+thermodynamically conjugate to η [21, 22], its derivative with respect to η directly yields CE
+ijkl—
+the exact same quantity evaluated by our energy–curvature formulation.
+21
+
+
+Implications for the comparisons in this study.
+This distinction explains which compar-
+isons are affected by the residual stress of the reference cells:
+• Between our two internal formulations: both the stress–strain and energy–curvature
+formulations evaluate CE
+ijkl, so the first-order initial-stress term cancels analytically be-
+tween them (∆(S−E)
+ijkl
+= 0). The small remaining differences in Supplementary Table 4
+(≤0.8%) are therefore numerical, not of initial-stress origin.
+• Between our workflow and thermo_pw: because our workflow computes CE
+ijkl whereas
+thermo_pw computes Bijkl, the two codes differ by ∆(σ−E)
+ijkl
+whenever the reference cell
+has a non-zero residual stress. Evaluating Eq. (6) with the full residual stress tensor σ(0)
+accounts for 88–97% of the small offset between thermo_pw and our workflow in Al2O3,
+reproduces the sign of the shift across all six constants in TiO2 (closing the gap on C33 and
+C66 to 0.02 GPa and accounting for 35–44% of the offset on C11 and C12), and accounts for
+75–85% of the small cross-code difference in Be (reducing |Ctp−Cwf| in Be from ≤1.9 GPa
+to ≤0.44 GPa, more than 30 times smaller than the 58 GPa mesh-induced shift). Across
+all benchmarked materials, accounting for ∆(σ−E)
+ijkl
+reduces the mean cross-code deviation
+from 0.7% to 0.3%.
+Both codes use the same, slightly stressed reference cell; any shift of CE
+ijkl relative to the zero-
+stress equilibrium cell (governed by third-order elastic constants at first order in σ(0)/C) is
+identical in both implementations and does not enter any comparison reported here.
+22
+
+
+09:55
+specification frozen
+11:29
+first agent turn
+11:47
+"backward-compatible alias"
+12:32
+physics core, T1-T5
+15:34
+first tensor; stress sign
+16:06
+latent defect (line 212)
+16:22
+cross-route T9: 0.41%
+17:00
+general Laue projection
+17:45
+beryllium
+no agent
+Claude Sonnet 4.6
+two brief selections (one turn each)
+*
+Gemini 3.8 Flash
+Supplementary Fig. 1: Development record (UTC), from machine records only (Git
+commit timestamps and the machine transcript).
+Bands:
+model selected in the agent;
+∗Gemini 4 Argon and Claude Opus 5.5, one turn each (Supplementary Table 2).
+Supplementary Table 1: Acceptance criteria frozen before code generation (commit
+112fa31). T1–T5, T7 and T10 run without any electronic-structure calculation.
+Criterion
+Tolerance
+T1
+Applied deformations introduce no spurious rotation
+—
+T2
+Reconstruction of a known cubic tensor from synthetic data
+< 10−6 GPa
+T3
+Engineering/tensorial shear conversion (factor of 2)
+exact
+T4
+Both formulations normalise by the same reference volume
+—
+T5
+Formulations agree on a synthetic harmonic model
+numerical precision
+T6
+Cubic symmetry emerges unimposed in Si
+1%
+T7
+C44 correct for a shear deformation
+factor-of-2 fails
+T8
+Comparison with an external reference (qualitative at the tag;
+numerical version added later)
+qualitative
+T9
+Cross-formulation agreement
+≤5% or 5 GPa
+T10
+Failed deformation gives an informative exit code
+—
+23
+
+
+Supplementary Table 2: Model selections and work groups from the machine session
+transcript. Times UTC, day/month.
+Work group
+steps
+model
+start (UTC)
+end (UTC)
+code changed
+initial physics core and original
+T1-T5
+0–132
+Claude Sonnet 4.6
+31/10 11:29
+31/10 11:41
+yes
+T5 diagnosis, strains.py alias, fit-
+ting.py curvature
+133–160
+Claude Sonnet 4.6
+31/10 11:42
+31/10 11:51
+yes
+T5 repair, method-owned defor-
+mation sets, negative test
+161–175
+Gemini 4 Argon
+31/10 12:12
+31/10 12:15
+yes
+deformation set planning & alge-
+braic proof
+176–183
+Claude Opus 5.5
+31/10 13:01
+31/10 14:03
+no
+workchains,
+convergence
+scans,
+fault injection, thermo_pw bench-
+marks
+184–4745
+Gemini 3.8 Flash
+31/10 14:03
+10/11 07:34
+yes
+fault injection analysis
+4746–4764
+Gemini 3.8 Flash
+10/11 10:54
+10/11 10:54
+no
+Supplementary Table 3: Fault injection. Each mutation is a small deliberate change to the
+source code, applied one at a time to a copy of the repository with the tests unchanged. Value
+mutations change a computed number. Guard mutations disable a check on the input, such as
+the requirement of a positive volume or the check that the data determine all constants. The
+inert mutation edits a line that the computation never reads. Neutral mutations restructure the
+code without changing its behaviour and should make no test fail. The physical entry reverses
+the stress sign convention; its effect was evaluated on the real Si tensor, and no synthetic test
+can detect it.
+ID
+class
+mutation
+failing (of 20)
+outcome
+A1c
+value
+shear factor dropped in eps[j,i] (triangle read by eigh)
+5
+detected
+A1b
+value
+extra factor 2 in tensor-to-Voigt shear
+4
+detected
+A6
+value
+one sign flipped in the 4-point stencil
+3
+detected
+A2
+value
+energy-route volume scaled by 1.05
+2
+detected
+A4a
+value
+Voigt indices 4 and 5 swapped
+2
+detected
+A8
+guard
+identifiability guard disabled (energy route)
+1
+detected
+A2b
+guard
+positive-volume guard disabled (stress route)
+1
+detected
+A2c
+guard
+positive-volume guard disabled (energy route)
+0
+missed
+A1
+inert
+shear factor dropped in eps[i,j] (triangle eigh ignores)
+0
+inert
+B1
+neutral
+local variable renamed
+0
+no false alarm
+B2
+neutral
+loop replaced by vectorised assignment
+0
+no false alarm
+B3
+neutral
+inner loop order swapped
+0
+no false alarm
+B4
+neutral
+helper moved to another module, re-exported
+0
+no false alarm
+A3
+physical
+stress sign flipped (QE convention)
+–
+suite-blind
+24
+
+
+Supplementary Table 4: Elastic constants (GPa) from the stress (s) and energy (e)
+formulations and the external code (tp) at matched, converged production set-
+tings. Under each system we report the converged plane-wave kinetic-energy cutoff (in Ry) and
+Brillouin-zone k-point mesh. Relative differences are ∆tp,s = |Ctp−Cs|/Cs, ∆tp,e = |Ctp−Ce|/Ce
+and ∆s,e = |Cs −Ce|/Cs. Across the 15 linearly independent constants (3 in cubic Si, 6 in tetrag-
+onal TiO2 and 6 in trigonal Al2O3), the mean deviations from the external code are 0.8% (stress
+formulation; 0.5% on axial C11, C33) and 0.8% (energy formulation; 0.6% on axial C11, C33),
+with a maximum of 2.0% (Al2O3 C12). †In trigonal Al2O3, C66 = (C11 −C12)/2 is a symmetry-
+derived combination of C11 and C12 (2.3% maximum difference when included) and is omitted
+from the 15-constant mean to avoid double-counting.
+System
+Cij
+Stress
+Energy
+thermo_pw
+∆tp,s (%)
+∆tp,e (%)
+∆s,e (%)
+Si
+30 Ry, 6 × 6 × 6 shifted
+C11
+157.07
+157.14
+156.95
+0.07
+0.12
+0.05
+C12
+62.58
+62.55
+62.61
+0.04
+0.09
+0.05
+C44
+73.91
+74.21
+74.49
+0.79
+0.38
+0.41
+TiO2
+50 Ry, 8 × 8 × 12
+C11
+252.15
+252.36
+254.89
+1.09
+1.00
+0.08
+C12
+161.70
+161.98
+159.50
+1.36
+1.53
+0.17
+C13
+144.94
+144.97
+144.18
+0.52
+0.54
+0.02
+C33
+463.34
+463.61
+464.80
+0.32
+0.26
+0.06
+C44
+114.83
+113.97
+115.07
+0.21
+0.97
+0.75
+C66
+206.73
+206.56
+207.66
+0.45
+0.53
+0.08
+Al2O3
+70 Ry, 8 × 8 × 8
+C11
+465.82
+467.24
+463.23
+0.56
+0.86
+0.30
+C12
+155.50
+154.77
+157.80
+1.48
+1.96
+0.47
+C13
+114.34
+114.48
+116.49
+1.88
+1.76
+0.12
+C33
+465.87
+466.69
+464.07
+0.39
+0.56
+0.18
+C44
+139.02
+138.74
+137.19
+1.32
+1.12
+0.20
+C14
+19.30
+19.44
+19.54
+1.24
+0.51
+0.73
+C66†
+155.16
+156.23
+152.72
+1.57
+2.25
+0.69
+Supplementary Table 5: Beryllium: workflow (stress route) and external code at two
+meshes (GPa).
+12×12×8
+18×18×12
+Cij
+AiiDA
+thermo_pw
+|∆|
+AiiDA
+thermo_pw
+|∆|
+C11
+358.94
+357.26
+1.68
+300.76
+298.84
+1.92
+C12
+12.20
+13.55
+1.35
+59.89
+61.51
+1.62
+C13
+-0.93
+-0.88
+0.05
+6.70
+6.86
+0.16
+C33
+399.66
+400.90
+1.24
+389.66
+390.41
+0.75
+C44
+170.30
+169.96
+0.34
+159.13
+158.82
+0.31
+C66
+173.37
+171.85
+1.52
+120.44
+118.67
+1.77
+25

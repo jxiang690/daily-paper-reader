@@ -1,0 +1,2615 @@
+Preprint
+PAPER2FRAME: FRAMEWORK-CONDITIONED
+PAPER-TO-CODE GENERATION WITH CODING AGENTS
+Sungmin Kang1,*
+Seok-Ju Hahn2
+Zhengzhong Tu1
+Kibaek Kim2
+1Texas A&M University
+2Argonne National Laboratory
+sungmin.kang@tamu.edu
+ABSTRACT
+LLM agents can turn the algorithm from a research paper into working code. Existing paper-to-
+code systems generate a separate standalone repository for each algorithm, while researchers collect
+and run algorithms inside a shared framework for consistent evaluation and maintenance. Imple-
+menting a paper inside such a framework requires reusing the base components that the framework
+shares across algorithms and placing each algorithm-specific behavior at the extension point where
+it belongs, without changing the core code of the framework. We propose Paper2Frame, which
+implements an algorithm on top of a framework by determining where each element of the algo-
+rithm belongs before writing code, using a map of extension points and reusable components that
+it builds from the framework source. To evaluate such implementations, we propose FrameJudge,
+which writes grading criteria from the paper and the framework separately and grades run success,
+algorithm accuracy, and framework faithfulness as three separate measures. We implement and eval-
+uate 12 papers on three frameworks in federated learning (FL), whose algorithms have a complex
+structure that spans clients, a server, and communication rounds. Using three models, 94–100% of
+Paper2Frame implementations run successfully, with algorithm scores of 0.92–0.99 and framework
+scores of 0.83–0.89. We compare the implementations of Paper2Frame with the official code of
+seven papers under the same setting, and they reach a final accuracy within 3.1% of the reference
+code, which indicates that Paper2Frame implements the algorithms of the papers accurately.
+1
+Introduction
+With recent advances in large language models (LLMs), coding agents have shown the ability to implement the al-
+gorithm of a research paper. Building on this ability, recent paper-to-code systems (Seo et al., 2026; Lin et al., 2026;
+Zhao et al., 2026; Li et al., 2025; Hong et al., 2026; Zhou et al., 2025) have implemented the paper algorithm as a form
+of standalone repository. Each repository has its own file layout, training loop, and data loading, which makes it hard
+to compare the implementations of different papers under the same setting and to maintain them together. Researchers
+instead often collect algorithms in a shared framework, where all methods run on the same base code for training, data
+handling, and evaluation. For a new method to join this practice, its paper therefore has to be implemented directly on
+top of such a framework.
+To implement a paper on top of a framework, a coding agent can be given the paper and the framework source and
+asked to implement the algorithm directly (direct generation), or a paper-to-code system can generate a standalone
+repository that an agent then ports onto the framework (porting). Direct generation reads the algorithm, learns the
+framework, and decides where each part of the algorithm belongs all at once while writing the code, and porting infers
+it from a repository whose structure was fixed before the framework was given. Neither route has an explicit step for
+this decision (Figure 2), so the agent decides where each part should be implemented on the fly, piece by piece as it
+writes or ports the code, without first laying out where the whole algorithm fits in the framework. As a result, the code
+can skip the components that the framework already provides, run the algorithm with a runner of its own that bypasses
+the runner of the framework, or edit the core code of the framework.
+∗Work done during an internship at Argonne National Laboratory.
+1
+arXiv:2612.04688v1  [cs.AI]  2 Dec 2026
+
+
+Preprint
+Paper2Frame (ours)
+Stage 0: framework mapping, once per framework
+Stage 1: paper implementation, once per paper
+Framework
+source
+Map agent
+ľ Walking skeleton
+ Framework map
+run on the framework
+up to 5 tries
+retry
+Paper
+Understand
+algorithm
+Integrate
+& plan
+Implement
+code
+Code
+ʺ Plan reviewer
+ı Sandbox run
+Coding agent
+algorithm
+description
+implementation
+plan
+paper
+description
+and plan
+review
+run
+fix
+ framework map
+ľ skeleton
+Direct generation
+Paper
+Framework source
+LLM agent
+Code
+Paper-to-code + porting
+Paper
+Paper-to-code
+system
+Standalone
+repo
+Framework
+source
+Porting agent
+Code
+Figure 1: Three routes from a paper to an implementation on a framework. Paper2Frame (right) builds a framework map once
+per framework, reads the paper into an algorithm description, integrates the two into a plan, and implements the code based on
+the plan. In direct generation (top left), a coding agent receives the paper and the framework source and implements the code.
+In paper-to-code + porting (bottom left), a porting agent moves the standalone repository that an existing paper-to-code system
+generates onto the framework.
+We propose Paper2Frame, which decomposes the algorithm of a paper into separate operations and states, determines
+where each of them belongs in the framework and which existing components it should reuse, and implements each
+part at its assigned location. Once per framework, a map agent reads the framework source into a framework map
+that records the extension points, reusable components, and how the runner drives execution. For each paper, a
+coding agent reads the paper alone into an algorithm description which outlines the key operations and states of the
+algorithm, combines the description with the map into a plan that assigns every operation and state to a location in
+the framework, and implements the plan into a code on top of the framework. The map agent also builds a walking
+skeleton, the smallest program that runs end to end on the framework, to confirm what the map records, and an
+independent reviewer agent checks the plan against the paper. Since the paper and the framework are read in separate
+contexts, each reading concentrates on one source without losing its details, and the description and the map are then
+integrated into a plan, so that the algorithm can be placed correctly even in a complex framework where it spreads over
+many locations.
+To grade such implementations, we propose FrameJudge, which scores whether the code runs, how accurately it
+implements the algorithm, and how faithfully it builds on the framework, each as a separate measure. A criteria model
+writes an algorithm checklist that covers each operation of the algorithm from the paper alone, framework-integrity
+criteria for each framework from its source alone, and an algorithm–framework rubric that integrates the two for
+each pair of paper and framework. A separate grading model then checks the generated code and its execution trace
+against these criteria, giving a binary run success and an algorithm score and a framework score between 0 and 1. In
+our validation, FrameJudge detects 29 of 30 defects planted in correct implementations and gives the same verdict on
+94–98% of the items when the same code is graded twice.
+We study this problem in federated learning (FL), where one algorithm spreads its computation and state over client
+training, server aggregation, and the communication between them in every round (McMahan et al., 2017), so deciding
+where each part belongs is central to implementing it. We survey FL papers at major machine learning venues from
+2019 to 2025 and find that, out of 861 papers, only 408 released code and only 37 of these build on an actively
+maintained FL framework (Figure 6 in Appendix A). This motivates paper-to-code systems that implement a paper
+directly on top of an existing framework. We use three actively maintained FL frameworks, APPFL (Ryu et al., 2022),
+Flower (Beutel et al., 2020), and NVIDIA FLARE (Roth et al., 2022).
+We evaluate Paper2Frame on 12 papers from several areas of FL, using three coding models, against direct generation
+and three published paper-to-code systems (Seo et al., 2026; Li et al., 2025; Zhao et al., 2026) followed by porting,
+and FrameJudge grades all implementations blind. Across the three coding models, 94–100% of the implementations
+of Paper2Frame run successfully, with algorithm scores of 0.92–0.99 and framework scores of 0.83–0.89, while direct
+generation reaches framework scores of 0.24–0.75, and many implementations of the baselines even edit the core code
+2
+
+
+Preprint
+of the framework or do not use the framework at all. We compare the implementations of Paper2Frame with the
+official code of seven papers under the same setting, where they differ from the official code by only up to 3.1% in
+final accuracy, closely reproducing the original methods.
+We summarize our main contributions as follows:
+• We propose Paper2Frame, an agentic system that implements a paper algorithm directly inside a framework,
+placing each part of the algorithm where it belongs in the framework through an explicit plan of this place-
+ment.
+• We provide FrameJudge, an evaluation system for code that implements an algorithm on top of a framework,
+which grades whether the code runs, how accurately it implements the algorithm, and how faithfully it builds
+on the framework.
+• Through experiments on 12 FL papers, three frameworks, and three coding models, we show that Pa-
+per2Frame outperforms existing approaches and produces accurate implementations that match the final
+accuracy of the official code within only 3.1%.
+2
+Related Work
+Paper-to-code agents.
+Existing paper-to-code systems implement the algorithm of a paper as a standalone code
+repository. Paper2Code (Seo et al., 2026) plans the repository, analyzes each file, and writes the files in dependency
+order, and HiRAS (Hong et al., 2026) extends these phases with manager agents and an execution agent. DeepCode (Li
+et al., 2025) distills the paper into an implementation blueprint and writes the code with a memory of the written files
+and retrieval of related repositories, and AutoReproduce (Zhao et al., 2026) retrieves the code of the papers that the
+target paper cites and repairs its experiment code from execution errors. AutoP2C (Lin et al., 2026) also parses the
+figures and equations of the paper, and RePro (Zhou et al., 2025) revises the code against fine-grained criteria extracted
+from the paper. Each of these systems designs its own files, training loop, and data loading, so its output runs on its
+own and is not built to enter a framework that researchers already use.
+Code generation in existing code bases.
+Several lines of work generate code that has to fit into an existing code
+base. Repository-level methods retrieve related code from the repository iteratively (Zhang et al., 2023) or retrieve the
+documentation of a library (Zan et al., 2022; Zhou et al., 2023), and coding agents navigate and edit the repository
+with tools (Zhang et al., 2024; Yang et al., 2024; Wang et al., 2025), where an issue or an instruction names the place
+to change. Research-code benchmarks ask the agent to implement a target function or fill in masked code inside the
+repository of the authors (Xiang et al., 2025; Yan et al., 2025; Hua et al., 2025), and ResearchCodeAgent (Gandhi
+et al., 2024) implements a method by editing a starter script that comes with the task, so the task itself gives the place
+of the new code. The PHM reproduction system (Theiler et al., 2026) implements prognostics and health management
+(PHM) papers inside an existing benchmarking framework of that field by mapping each paper onto the predefined
+typed slots of the framework. Paper2Frame reads the source of each framework and plans where each part of the
+algorithm is implemented in the framework before writing any code. We discuss related work in Appendix B in more
+detail.
+3
+Paper2Frame
+3.1
+Problem Formulation
+Notations.
+A paper P describes an algorithm A, which consists of a set of operations O, the computations it performs
+at each step, and a set of state variables S, the values it keeps across steps. A framework F is an existing code base
+with extension points E(F), such as base classes, hooks, and configuration keys, reusable components R(F) that
+implement common steps, and a runner, the part of F that drives execution and calls the components at each step. We
+write p as the output distribution of a coding agent, with a fixed model and instructions for each step. Paper-to-code
+generation usually produces a standalone implementation C0 ∼p(C0 | P), and we study framework-conditioned
+paper implementation C ∼p(C | P, F), where C is the code that a paper-to-code system generates and adds to F.
+C solves the task when F with C computes A as the paper defines it, and every element of O ∪S enters F through
+E(F) under the runner of F, with the files of F unchanged and R(F) reused wherever it already provides the required
+behavior. The central decision is therefore a placement π : O ∪S →E(F) that assigns each operation and each state
+variable to the extension point that implements it. Placement π has to be inferred from both P and F.
+3
+
+
+Preprint
+P
+F
+C
+(a) Direct
+generation
+P
+F
+C0
+C
+(b) Paper-to-code
++ porting
+P
+F
+D
+M
+Π
+C
+(c) Paper2Frame
+Figure 2: Information flow in the three framework-conditioned paper-to-code systems. Each edge points from an input to the output
+that a step produces from it.
+3.2
+Workflow
+We introduce Paper2Frame, which implements a paper inside a framework in two stages, as Figure 1 shows. Once per
+framework, a map agent reads the framework source and writes a framework map M together with a walking skeleton.
+For each paper, a coding agent reads the paper and writes an algorithm description D, integrates the description with
+the map into a plan Π that a reviewer agent checks, and implements the plan as the code C starting from the skeleton.
+I. Mapping the framework.
+A map agent reads the source of the framework and writes a framework map M that
+records the extension points E(F), the reusable components R(F), and how the runner drives execution, citing a file
+and line range for every fact. The map also records the data paths that an algorithm may use, such as an extra value sent
+with the model, state that a client keeps across rounds, and the participants of each round. The map agent also writes
+a walking skeleton, a small program that runs end to end on the framework, to confirm the structure of the framework
+and to provide a working base setup for code implementation. In our skeleton, the runner of the framework executes
+FedAvg with a small model and synthetic data through example components built from the reusable components of
+the framework, and it sends a value along each data path in the map and prints what the receiving side holds, so every
+recorded path is confirmed by a run. The map and the skeleton are built once per framework and reused for every
+paper, where the map tells the coding agent where each part can go, and the skeleton shows how components plug into
+the runner and serves as the starting point of the implementation.
+II. Understanding the algorithm.
+The coding agent reads the paper and writes an algorithm description D that
+lists the operations O and the state S of the algorithm, states the order of the operations, what each computes, and
+when each value is taken, and names the values that the running code should print to show that it behaves as the paper
+defines. The description serves as the reference of the algorithm in the later steps, which work from the description
+and compare to the paper only when a reviewer agent disagrees with it.
+III. Placing the algorithm on the framework.
+The agent then integrates the description with the map into a plan Π
+that determines where in the framework each part of the algorithm is implemented, that is, the placement π. For every
+operation and state, the plan names the location in the framework that implements it and states whether the framework
+already provides it, whether it extends a hook of the framework, or whether it needs new code at an extension point. To
+verify the plan, an independent reviewer agent first reads the paper and forms its own understanding of the algorithm,
+and then compares this understanding with the description, the plan, the framework source, the map, and the skeleton.
+When it finds a mismatch, the reviewer agent reports the problem with evidence from the paper, the plan, and the
+framework source, such as a misread step, a default behavior of the framework that silently replaces part of the
+algorithm, or a component written anew where the framework already provides it. The coding agent checks each
+reported problem against the paper and revises the description or the plan where the problem is confirmed.
+IV. Implementing the plan.
+The agent implements the plan as the code C on a copy of the skeleton, keeping its
+runner and replacing its example components with the components that the plan names, so the code runs under the
+runner of the framework. It runs the code in a sandbox, compares the printed values with the description, and fixes the
+code until it runs as the description defines. Appendix C gives the details of the workflow for FL.
+3.3
+Context Isolation and Explicit Grounding
+Figure 2 draws the three routes under this formulation as graphs. Direct generation draws C ∼p(C | P, F) in a
+unified process, so reading the algorithm, learning the framework, and deciding π all happen implicitly while the code
+4
+
+
+Preprint
+Paper
+Framework source
+Algorithm
+checklist
+per paper
+Algorithm–framework
+rubric
+per paper × framework
+Framework-integrity
+criteria
+per framework
+Criteria model
+writes the criteria once, before grading
+Generated code
+Ǒ Grade
+é Verdicts
+Grading model
+grades each implementation
+Run success
+pass or fail
+(exit code)
+Algorithm score
+fraction of checklist
+met (0–1)
+Framework score
+1 minus penalties
+(0–1)
+computed by code
+Figure 3: Overview of FrameJudge. A criteria model writes the grading criteria from the paper and the framework source. A
+grading model grades the generated code and its execution trace against these criteria, and a scoring script computes the three
+scores from its verdicts, the trace, and the exit status of the run.
+Test
+Result
+Planted defects detected
+29 / 30 (97%)
+Same verdict on regrading
+Algorithm: 147 / 150 (98%)
+Framework: 145 / 154 (94%)
+Comparison with reference code
+under the same setting
+7 / 7 papers within 3.1%
+of final accuracy
+Table 1: Reliability tests of FrameJudge.
+is written. Paper-to-code + porting draws C0 ∼p(C0 | P) and then C ∼p(C | C0, F), where the structure of C0 is
+fixed before F is seen, and the porting step infers π from C0 without the paper. In contrast, Paper2Frame builds D
+and M in separate contexts and combines them with P and F into Π. Since the model and the instructions of each
+step are fixed and each step runs separately, the generation factorizes as
+p(D, M, Π, C | P, F) = p(D | P) p(M | F)
+|
+{z
+}
+context isolation
+· p(Π | D, M, P, F)
+|
+{z
+}
+explicit grounding
+p(C | Π, D, M, P, F)
+|
+{z
+}
+implementation
+.
+(1)
+In this factorization, D ⊥F | P and M ⊥P | F, as the algorithm description comes from the paper alone and the
+framework map from the framework alone, and π is decided in p(Π | D, M, P, F) as a separate step with all of them
+in view. Reading the paper alone keeps the understanding of the algorithm free from the defaults of the framework,
+which can replace part of the algorithm when both are read at once, and D fixes what the algorithm computes while
+leaving the structure of the code to the plan. Likewise, reading the framework alone lets one map, checked once by
+running its skeleton, serve every paper on that framework. Finally, deciding π explicitly in Π makes it possible to
+check that every operation and state has a location in the framework and that each location runs under the runner of
+the framework. Paper2Frame thus decomposes framework-conditioned paper implementation into smaller problems,
+each checked against the paper, an early run of the skeleton on the framework, or the earlier outputs, and corrected
+through the review and the runs in the sandbox.
+5
+
+
+Preprint
+All frameworks
+APPFL
+NVIDIA FLARE
+Flower
+System
+Run
+(%)
+Algo-
+rithm
+Algorithm
+1.0 (%)
+Frame-
+work
+Frame-
+work 0 (%)
+Run
+(%)
+Frame-
+work
+Run
+(%)
+Frame-
+work
+Run
+(%)
+Frame-
+work
+gpt-oss-120b
+Direct
+78
+0.78
+33
+0.47
+36
+83
+0.42
+58
+0.20
+92
+0.80
+Paper2Code + porting
+44
+0.70
+22
+0.53
+28
+58
+0.35
+50
+0.50
+25
+0.75
+DeepCode + porting
+45
+0.73
+24
+0.44
+36
+45
+0.31
+45
+0.37
+45
+0.66
+AutoReproduce + porting
+64
+0.82
+28
+0.62
+19
+92
+0.34
+25
+0.81
+75
+0.71
+Paper2Frame
+94
+0.92
+42
+0.83
+3
+92
+0.86
+100
+0.77
+92
+0.87
+GPT-5.6 Luna
+Direct
+94
+0.85
+31
+0.24
+64
+100
+0.07
+92
+0.08
+92
+0.58
+Paper2Code + porting
+89
+0.89
+78
+0.01
+97
+83
+0.02
+92
+0.00
+92
+0.00
+DeepCode + porting
+97
+0.95
+56
+0.01
+97
+92
+0.02
+100
+0.00
+100
+0.00
+AutoReproduce + porting
+100
+0.90
+64
+0.01
+94
+100
+0.02
+100
+0.00
+100
+0.02
+Paper2Frame
+100
+0.98
+81
+0.88
+0
+100
+0.89
+100
+0.81
+100
+0.92
+Claude Sonnet 5
+Direct
+79
+0.87
+75
+0.75
+12
+88
+0.73
+50
+0.58
+100
+0.94
+Paper2Frame
+100
+0.99
+88
+0.89
+0
+100
+0.92
+100
+0.85
+100
+0.89
+Table 2: Run success, algorithm accuracy, and framework faithfulness of each system over 12 papers and three frameworks, with 8
+papers for Claude Sonnet 5. Algorithm 1.0 is the share of implementations with fully correct algorithm behavior, and Framework 0
+the share that leave the framework unused, run the algorithm with their own runner, or damage its core code.
+4
+FrameJudge
+FrameJudge grades generated code against a judge map of grading criteria built from the paper and the framework, as
+Figure 3 shows, and reports run success, algorithm accuracy, and framework faithfulness as three separate measures.
+4.1
+Judge Map
+A criteria model builds each part of the judge map under fixed prompts, the algorithm checklist from the paper, the
+framework-integrity criteria from the framework source, and the algorithm–framework rubric from the checklist and
+the framework source. The algorithm checklist of each paper states how the algorithm behaves, from initialization and
+local training to aggregation, the state kept across rounds, and boundary cases such as the first round. On the framework
+side, the framework-integrity criteria of each framework describe the behavior that every user of the framework relies
+on. Bringing the two together, the algorithm–framework rubric of each pair names the extension points that can hold
+each change, the framework features to reuse, and where each kept value belongs. Each part depends only on the paper,
+the framework, or the pair, so adding a paper or a framework builds only the new parts, as Appendix D describes.
+4.2
+Grading
+Using the judge map, a grading model grades the implemented code on the framework. We first run the entry script
+of the generated code once with a tracer, which records whether the framework or the generated code drives the
+rounds and thus shows whether the code really runs on the framework. The grading model receives the generated code
+together with the output and the trace of this run, with the names that reveal the system or the model removed, and
+gives a verdict on each item of the judge map, citing the file and lines of the code that support it. A scoring script then
+computes the three scores from the verdicts, the trace, and the exit status of the run with fixed rules.
+Run success.
+Run success grades the generated code as a binary pass or fail, which passes when the entry script
+finishes without error within a time limit, and we report the share that passes.
+Algorithm accuracy.
+Algorithm accuracy measures how accurately the code computes the algorithm as the paper
+defines it, and the judge marks each checklist item as correct, partial, wrong, or missing according to what the code
+does during training. The algorithm score counts a correct item as 1 and a partial one as 0.5 over the required items,
+which gives a value between 0 and 1, and we also report the share of implementations with the full score.
+Framework faithfulness.
+Framework faithfulness measures how faithfully the code is built on the framework as the
+rubric describes, starting from 1 and losing 0.2 for each issue against the rubric and up to 0.4 for rewritten framework
+features, with caps for code that drives framework components with its own runner and for changes outside the frame-
+work. The score is 0 when the code uses no framework, drives execution with its own runner and communication,
+6
+
+
+Preprint
+0
+1500
+0
+20
+40
+60
+80
+Round
+Accuracy (%)
+FedOpt
+0
+200
+0
+20
+40
+60
+80
+Round
+FedProx
+0
+5000
+0
+20
+40
+60
+80
+Round
+Ditto
+0
+20
+0
+20
+40
+60
+80
+Round
+q-FFL
+0
+1000
+20
+40
+60
+80
+100
+Round
+FedDyn
+0
+200
+0
+20
+40
+60
+80
+Round
+FedLUAR
+0
+1000
+0
+20
+40
+60
+Round
+SCAFFOLD
+Reference
+Paper2Frame (GPT-5.6 Luna, Flower)
+Figure 4: Test accuracy curves of the reference code and the Paper2Frame implementation. Overlapping curves mean that the
+Paper2Frame implementation learning trends align with the reference.
+or breaks behavior that other users of the framework rely on, and we also report the share of implementations with a
+score of 0, with the full rules in Appendix D.
+4.3
+Judge Reliability
+Since FrameJudge builds its criteria and verdicts with language models, we test their reliability, as Table 1 summarizes
+and Appendix D.2 details. First, we plant one defect per copy in nine implementations that the judge graded as correct,
+with seven kinds of defects in the algorithm and three in the use of the framework, of which the judge detects 29 of
+the 30. The one missed defect replaces random client selection with a fixed choice, which the checklist leaves to the
+experimental setting. Second, grading the same nine implementations again to check consistency keeps 98% of the
+algorithm verdicts and 94% of the framework verdicts. Third, the seven implementations with the full algorithm score
+train within 3.1% of the official reference code under the same setting (Section 6.2).
+5
+Experimental Setup
+5.1
+Papers and Frameworks
+Papers.
+FL research spans many areas, such as optimization, client drift under heterogeneous data, personalization,
+communication efficiency, and fairness, and we draw our papers from all of these areas. The papers also differ in
+where they change a server and client framework, from client training alone to server aggregation and the state kept on
+each side. We select 12 papers, FedOpt (Reddi et al., 2021), FedSPS (Mukherjee et al., 2024), and FedAvg-M (Cheng
+et al., 2024) for optimization, FedProx (Li et al., 2020a), SCAFFOLD (Karimireddy et al., 2020), FedDyn (Acar et al.,
+2021), and FedCDA (Wang et al., 2024) for client drift and heterogeneity, Ditto (Li et al., 2021b) and AdaPeD (Ozkara
+et al., 2023) for personalization, FedPAQ (Reisizadeh et al., 2020) and FedLUAR (Kim et al., 2025) for communication
+efficiency, and q-FFL (Li et al., 2020b) for fairness. Each paper is converted from its PDF into Markdown with its
+figures by MinerU (Wang et al., 2026) and given as input in this form.
+Frameworks.
+FL has been studied actively and has several well-maintained frameworks, and we use APPFL
+v1.11.0 (Ryu et al., 2022), NVIDIA FLARE 2.9.0 (Roth et al., 2022), and Flower 1.39.0 (Beutel et al., 2020). Before
+the experiments, we remove from each framework the shipped implementations of the algorithms under study and the
+code that only serves deployment and operation, and keep everything an algorithm builds on. We provide the details
+of this preprocessing in Appendix E.2.
+5.2
+Models
+We use three coding models, gpt-oss-120b, GPT-5.6 Luna, and Claude Sonnet 5, each with high reasoning effort.
+Paper2Frame and direct generation run with all three, Claude Sonnet 5 on 8 of the 12 papers (Ditto, FedCDA, FedDyn,
+FedLUAR, FedOpt, FedPAQ, FedProx, and SCAFFOLD), and paper-to-code + porting runs with gpt-oss-120b and
+GPT-5.6 Luna, with the same model in both stages. The map agent of Paper2Frame uses Claude Sonnet 5 for every
+coding model. For FrameJudge, Claude Sonnet 5.5 at high effort builds the judge map and Claude Haiku 5.5 at high
+effort grades the generated code.
+5.3
+Paper-to-Code Baselines
+We compare Paper2Frame with two natural baselines for framework-conditioned paper implementation, shown in
+Figure 1. The first, direct generation, gives one agent the paper, the framework checkout, and the same task statement
+and tools as Paper2Frame, and lets it write the code in one stage. The second, paper-to-code + porting, first generates
+7
+
+
+Preprint
+Reference
+Generated
+Paper
+Final
+Best
+Final
+Best
+Diff. (%)
+FedOpt
+85.3 ±0.2 86.1 ±0.1 85.8 ±0.3 86.3 ±0.0
+0.6
+FedProx
+61.9 ±0.5 71.6 ±0.5 63.8 ±0.4 73.1 ±0.4
+3.1
+Ditto
+81.2 ±0.3 81.8 ±0.4 81.3 ±0.1 82.0 ±0.2
+0.1
+q-FFL
+86.0 ±0.4 87.4 ±0.7 86.8 ±0.5 87.1 ±0.6
+0.9
+FedDyn
+94.5 ±0.3 94.9 ±0.1 94.7 ±0.2 94.8 ±0.1
+0.1
+FedLUAR
+88.3 ±1.7 88.5 ±1.7 88.7 ±0.3 88.8 ±0.2
+0.4
+SCAFFOLD 69.6 ±0.0 69.8 ±0.0 69.3 ±0.0 69.3 ±0.0
+0.4
+Table 3: Test accuracy (%) of the reference code and the Paper2Frame im-
+plementation under the same setting. Diff. is the relative difference in final
+accuracy (%).
+Method
+Algorithm
+accuracy
+Framework
+faithfulness
+Acc.
+α=0.1
+Acc.
+α=0.5
+FedAvg
+–
+–
+59.0 ±0.7
+66.2 ±0.6
+FedProx
+1.00
+0.92
+62.4 ±0.2
+66.3 ±0.9
+SCAFFOLD
+1.00
+0.84
+66.8 ±0.3
+69.5 ±0.6
+FedDyn
+1.00
+0.93
+65.7 ±0.7
+68.5 ±0.6
+FedOpt
+1.00
+0.87
+61.4 ±0.6
+66.3 ±0.6
+FedNova
+1.00
+1.00
+56.1 ±1.7
+66.1 ±0.5
+MOON
+1.00
+0.87
+58.8 ±3.0
+64.7 ±0.4
+FedExP
+1.00
+0.93
+62.2 ±0.6
+67.4 ±0.2
+Table 4: Judge scores and final test accuracy (%) of the non-IID algorithms on
+Flower with CIFAR-10 under Dirichlet label skew α. FedAvg uses the basic
+implementation of Flower.
+a standalone repository from the paper with an existing paper-to-code system and then has a porting agent move the
+repository onto the framework. The porting agent receives only the code files of the repository and the framework
+checkout, and is told to keep the algorithm exactly as the code computes it and to move it onto the extension points
+and the runner of the framework. As the paper-to-code system, we use Paper2Code (Seo et al., 2026), DeepCode (Li
+et al., 2025), or AutoReproduce (Zhao et al., 2026). We grade only the ported code, since the standalone repositories
+do not target a framework.
+6
+Experimental Results
+6.1
+Main Results
+Table 2 shows that Paper2Frame reaches the highest value or ties on every measure with every coding model, with
+run success of 94 to 100%, algorithm accuracy of 0.92 to 0.99, and framework faithfulness of 0.83 to 0.89, and only
+one of its 96 implementations scores 0 in framework faithfulness. The baselines lose most in framework faithfulness,
+0.24 to 0.75 for direct generation and 0.01 to 0.62 for paper-to-code + porting, even when they compute the algorithm
+accurately, as paper-to-code + porting with GPT-5.6 Luna does at 0.89 to 0.95 in algorithm accuracy. The gap is
+large on APPFL and NVIDIA FLARE and smallest on Flower, where direct generation with Claude Sonnet 5 exceeds
+Paper2Frame in framework faithfulness, 0.94 against 0.89.
+Analysis.
+With GPT-5.6 Luna, 101 of the 105 implementations of paper-to-code + porting score 0 in framework
+faithfulness, and in 94 of them the generated code drives execution with a runner of its own in place of the runner of the
+framework, or the framework never runs. The porting step tends to keep the runner of the standalone repository, since
+the structure of the repository is fixed before the framework is seen, as Section 3.3 discusses. Direct generation scores
+0 in framework faithfulness in 39 of its 96 implementations, 15 with its own runner, 14 with edited framework files, and
+8 where the framework never runs. Paper2Frame places 396 of its 402 change points at an official extension point and
+never edits a framework file, since its plan fixes every location before coding and its code starts from a skeleton that the
+framework already runs. In algorithm accuracy, Paper2Frame misses few checklist items, most often boundary cases
+such as the first round, while the baselines miss even steps that the base algorithm of the framework already performs,
+8
+
+
+Preprint
+0
+200
+400
+30
+40
+50
+60
+70
+Round
+Test accuracy (%)
+Dirichlet α = 0.1
+0
+200
+400
+Round
+Dirichlet α = 0.5
+FedAvg
+FedProx
+SCAFFOLD
+FedDyn
+FedOpt
+FedNova
+MOON
+FedExP
+Figure 5: Test accuracy curves of the non-IID algorithms on Flower with CIFAR-10 at α = 0.1 (left) and α = 0.5 (right), where a
+smaller α gives each client fewer classes and FedAvg is dashed.
+17% for direct generation and 9% for paper-to-code + porting against 2%. In framework faithfulness, Paper2Frame
+loses points mostly by rewriting features that the framework already provides, about as often as the baselines, which
+leaves reuse as the main room for improvement, and Appendix F gives a more detailed analysis of the deductions, with
+example code in Appendix H.
+6.2
+Comparison with Reference Code
+To see how accurately the implementations of Paper2Frame reproduce each algorithm, we run them and the official
+code of each paper under the same setting and compare their accuracy. We use the official code of six papers, FedOpt2,
+FedProx3, Ditto4, q-FFL5, FedDyn6, and FedLUAR7, and for SCAFFOLD the original implementation in NVIDIA
+FLARE8. The implementations of Paper2Frame are those generated with GPT-5.6 Luna on Flower in the main results,
+each with the full algorithm score of 1.0. For each paper, we take the setting of its cheapest representative experiment
+from the paper and its code and run both implementations with three seeds, and Appendix G.1 gives the full setting.
+Table 3 reports the final and best accuracies, and Figure 4 shows the test accuracy curves. The largest relative difference
+in final accuracy is 3.1% on FedProx, and on the other six papers the difference stays below 1%. The curves of the
+two implementations follow the same trend on every paper, so Paper2Frame implements each algorithm accurately
+enough to train close to the reference code. Appendix H shows code snippets from two of these implementations, for
+Ditto and FedDyn.
+6.3
+Application to Non-IID Algorithms
+Data heterogeneity across clients is one of the central problems of FL, and many algorithms address it. We use
+Paper2Frame to implement seven of them on Flower, FedProx, SCAFFOLD, FedDyn, FedOpt, FedNova (Wang et al.,
+2020), MOON (Li et al., 2021a), and FedExP (Jhunjhunwala et al., 2023), and compare them with the FedAvg of
+Flower under one setting. All seven implementations are generated with GPT-5.6 Luna, and each runs successfully and
+receives the full algorithm score of 1.0 from the judge. All algorithms train the CNN of Acar et al. (2021) on CIFAR-
+10 split over 100 clients under Dirichlet label skew with α ∈{0.1, 0.5} with 10 clients participating each round, and
+each client runs 5 local epochs with batch size 50. Each algorithm uses the learning rate and hyperparameters reported
+in the original paper, listed in Appendix G.2, and every run lasts 500 rounds with three seeds, with the final accuracy
+taken as the mean over the last 10 rounds.
+Table 4 reports the final accuracy, and Figure 5 shows the test accuracy curves. Every implementation completes all
+500 rounds at both values of α, and FedProx, SCAFFOLD, FedDyn, FedOpt, and FedExP reach or exceed FedAvg,
+2https://github.com/google-research/federated
+3https://github.com/litian96/FedProx
+4https://github.com/litian96/ditto
+5https://github.com/litian96/fair_flearn
+6https://github.com/alpemreacar/FedDyn
+7https://github.com/LMLS-Lab/FedLUAR
+8https://github.com/NVIDIA/NVFlare
+9
+
+
+Preprint
+Map by
+Map
+lines
+Run
+(%)
+Alg.
+Frw.
+Frw. 0
+(%)
+Coding model: gpt-oss-120b
+Claude Sonnet 5
+286
+67
+0.92
+0.82
+0
+gpt-oss-120b
+150
+83
+0.84
+0.67
+0
+Coding model: GPT-5.6 Luna
+Claude Sonnet 5
+286
+100
+0.99
+0.89
+0
+GPT-5.6 Luna
+48
+100
+0.97
+0.56
+0
+Coding model: Claude Sonnet 5
+Claude Sonnet 5
+286
+100
+1.00
+0.85
+0
+Table 5: Paper2Frame on SCAFFOLD and FedDyn on the three frameworks
+with framework maps built by different models. Map lines is the length of the
+framework map in lines, averaged over the three frameworks, and Frw. 0 is the
+share of implementations with framework score 0.
+the most basic algorithm, under both. FedNova and MOON end below FedAvg at both values of α, by up to 2.9 and
+1.5 points, and both fluctuate at α = 0.1, likely because both were tuned in their papers for full participation of few
+clients, and Appendix G.2 discusses both cases. The implementations of Paper2Frame thus let a practitioner run and
+compare algorithms from different papers on one framework under one setting.
+7
+Ablation and Analyses
+7.1
+Effect of the Map Model
+In the main results Claude Sonnet 5 builds every framework map, so we test whether Paper2Frame still works when
+each coding model builds its own maps. gpt-oss-120b and GPT-5.6 Luna build the maps with the same framework
+checkouts, map prompt, and acceptance run, and then generate SCAFFOLD and FedDyn on the three frameworks with
+their own maps. Table 5 shows that algorithm accuracy changes little, from 0.92 to 0.84 with gpt-oss-120b and from
+0.99 to 0.97 with GPT-5.6 Luna, while framework faithfulness drops, from 0.82 to 0.67 and from 0.89 to 0.56. No
+implementation scores 0 in framework faithfulness, and framework faithfulness stays above that of direct generation
+on the same cells, 0.54 and 0.43. The algorithm description comes from the paper alone, a short input, while the
+map requires reading a framework checkout of 31K to 135K lines, and how well a model handles such a long input
+context depends on its capability, so framework faithfulness drops while algorithm accuracy holds. As Table 5 shows,
+GPT-5.6 Luna writes maps of 48 lines, against 286 for Claude Sonnet 5. Paper2Frame therefore works with other map
+models at a moderate loss in framework faithfulness. Since a map is built once per framework, a strong model can
+build it while a smaller and cheaper model writes the code, as gpt-oss-120b does in the main results with a framework
+faithfulness of 0.83.
+7.2
+Cost
+We measure the mean tokens and time per run of the implementations in Table 2 and report them in Table 6. Pa-
+per2Frame uses far fewer tokens than paper-to-code + porting, about half the uncached input tokens with gpt-oss-120b
+and a sixth or less with GPT-5.6 Luna, and a number comparable to direct generation, fewer with gpt-oss-120b and
+Claude Sonnet 5 and more with GPT-5.6 Luna. It is also the fastest system with gpt-oss-120b and Claude Sonnet
+5, and with GPT-5.6 Luna only direct generation is faster, 1 minute against 4. The three framework maps take 130
+minutes in total and serve every paper, so the gains of Section 6.1 come without a large increase in cost.
+8
+Conclusion
+In this paper, we study framework-conditioned paper implementation, where the algorithm of a paper has to be imple-
+mented inside an existing framework. We propose Paper2Frame, which reads the framework and the paper in separate
+contexts, plans where each operation and state of the algorithm belongs in the framework before any code is writ-
+ten, and grows the code from a walking skeleton that already runs on the framework. We also introduce FrameJudge,
+which grades the accuracy of the algorithm and the faithfulness to the framework as separate measures. On top of three
+frameworks, Paper2Frame shows its ability to generate algorithm-precise and framework-faithful code from 12 papers.
+10
+
+
+Preprint
+System
+Uncached
+input (M)
+Cached
+input (M)
+Output
+(K)
+Time
+(min)
+gpt-oss-120b
+Direct
+1.17
+7.41
+106
+44
+Paper2Code
+0.48+0.55 0.92+11.0
+88+73
+19+18
+DeepCode
+0.56+0.43 1.63+9.46 241+75 35+22
+AutoReproduce 0.75+0.36 0.01+7.68 154+62 20+20
+Paper2Frame
+0.58
+8.88
+110
+24
+GPT-5.6 Luna
+Direct
+0.07
+0.50
+6
+1
+Paper2Code
+2.42+0.06 0.15+0.93
+252+6
+29+1
+DeepCode
+1.06+0.04 0.07+0.57
+133+5
+14+1
+AutoReproduce 3.52+0.05 0.00+0.61
+348+5
+39+1
+Paper2Frame
+0.17
+1.21
+29
+4
+Claude Sonnet 5
+Direct
+4.35
+6.72
+311
+60
+Paper2Frame
+4.07
+4.46
+225
+45
+Table 6: Mean cost per run of Paper2Frame and the baselines in tokens and
+minutes. For porting routes, a+b is the cost of the paper-to-code system plus
+that of the porting agent.
+We further use Paper2Frame to implement FL algorithms for data heterogeneity and compare them under one setting,
+which shows that Paper2Frame works as a practical agentic system for framework-conditioned paper implementation.
+Limitations and Future Work.
+Paper2Frame and FrameJudge are currently specialized for FL. We leave extending
+both systems to general machine learning frameworks as future work.
+Acknowledgments
+This work was supported by the U.S. Department of Energy, Office of Science, Advanced Scientific Computing
+Research, and used resources of the Argonne Leadership Computing Facility, which is a U.S. Department of Energy
+Office of Science User Facility, both under Contract DE-AC02-06CH11357. This research also used Argo, Argonne
+National Laboratory’s internal generative AI interface relying on Claude Sonnet 5, GPT-5.6 Terra, and Luna, to run
+coding agents and an LLM-as-a-judge evaluation protocol. Argonne National Laboratory is operated by UChicago
+Argonne, LLC, under the same Prime Contract for the U.S. Department of Energy.
+11
+
+
+Preprint
+References
+Durmus Alp Emre Acar, Yue Zhao, Ramon Matas, Matthew Mattina, Paul Whatmough, and Venkatesh Saligrama. Federated
+learning based on dynamic regularization. In International Conference on Learning Representations, 2021. URL https:
+//openreview.net/forum?id=B7v4QMR6Z9w.
+Daniel J Beutel, Taner Topal, Akhil Mathur, Xinchi Qiu, Javier Fernandez-Marques, Yan Gao, Lorenzo Sani, Hei Li Kwing, Titouan
+Parcollet, Pedro PB de Gusmão, and Nicholas D Lane. Flower: A friendly federated learning research framework. arXiv preprint
+arXiv:2007.14390, 2020.
+Ziheng Cheng, Xinmeng Huang, Pengfei Wu, and Kun Yuan. Momentum benefits non-iid federated learning simply and provably.
+In The Twelfth International Conference on Learning Representations, 2024. URL https://openreview.net/forum?
+id=TdhkAcXkRi.
+Francesco Cremonesi, Marc Vesin, Sergen Cansiz, Yannick Bouillard, Irene Balelli, Lucia Innocenti, Riccardo Taiello, Santiago
+Silva, Samy-Safwan Ayed, Melek Önen, Fanny Orlhac, Christophe Nioche, Bastien Houis, Romain Modzelewski, Nathan Lapel,
+Renaud Schiappa, Olivier Humbert, and Marco Lorenzi. Fed-BioMed: Open, Transparent and Trusted Federated Learning for
+Real-world Healthcare Applications, page 19–41. Springer Nature Switzerland, 2025. ISBN 9783031788413. doi: 10.1007/978-
+3-031-78841-3_2. URL http://dx.doi.org/10.1007/978-3-031-78841-3_2.
+Morgan Ekmefjord, Addi Ait-Mlouk, Sadi Alawadi, Mattias Åkesson, Prashant Singh, Ola Spjuth, Salman Toor, and Andreas
+Hellander. Scalable federated machine learning with fedn. In 2022 22nd IEEE International Symposium on Cluster, Cloud and
+Internet Computing (CCGrid), pages 555–564, 2022. doi: 10.1109/CCGrid54584.2022.00065.
+Shubham Gandhi, Dhruv Bimal Shah, Manasi Patwardhan, Lovekesh Vig, and Gautam Shroff. Researchcodeagent: An LLM
+multi-agent system for automated codification of research methodologies. In 2nd AI4Research Workshop: Towards a Knowledge-
+grounded Scientific Research Lifecycle, 2024. URL https://openreview.net/forum?id=XCFHgkaFJZ.
+Liang Gao, Huazhu Fu, Li Li, Yingwen Chen, Ming Xu, and Cheng-Zhong Xu. Feddc: Federated learning with non-iid data via
+local drift decoupling and correction. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+(CVPR), pages 10112–10121, June 2022.
+Hanhua Hong, Yizhi LI, Jiaoyan Chen, Sophia Ananiadou, Xiaoli Li, Jung-jae Kim, and Chenghua Lin. HiRAS: A hierarchical
+multi-agent framework for paper-to-code generation and execution. In Maria Liakata, Viviane P. Moreira, Jiajun Zhang, and
+David Jurgens, editors, Findings of the Association for Computational Linguistics: ACL 2026, pages 7624–7652, San Diego,
+California, United States, July 2026. Association for Computational Linguistics. ISBN 979-8-89176-395-1. doi: 10.18653/v1/
+2026.findings-acl.377. URL https://aclanthology.org/2026.findings-acl.377/.
+Tianyu
+Hua,
+Harper
+Hua,
+Violet
+Xiang,
+Benjamin
+Klieger,
+Sang
+Truong,
+Weixin
+Liang,
+Fan-Yun
+Sun,
+and
+Nick Haber.
+Researchcodebench:
+Benchmarking llms on implementing novel machine learning research code.
+In
+D.
+Belgrave,
+C.
+Zhang,
+H.
+Lin,
+R.
+Pascanu,
+P.
+Koniusz,
+M.
+Ghassemi,
+and
+N.
+Chen,
+editors,
+Ad-
+vances in Neural Information Processing Systems,
+volume 38,
+Main Conference. Curran Associates,
+Inc.,
+2025.
+doi:
+10.52202/085713-4687.
+URL https://proceedings.neurips.cc/paper_files/paper/2025/file/
+cd0d0a873cc3e601c76f46dccc3d4c5f-Paper-Datasets_and_Benchmarks_Track.pdf.
+Seemandhar Jain, Keshav Gupta, Kunal Gupta, and Manmohan Chandraker. Nerfify: A multi-agent framework for turning nerf
+papers into code. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), pages
+24384–24394, June 2026.
+Divyansh Jhunjhunwala, Shiqiang Wang, and Gauri Joshi. Fedexp: Speeding up federated averaging via extrapolation. In The
+Eleventh International Conference on Learning Representations, 2023. URL https://openreview.net/forum?id=
+IPrzNbddXV.
+Sai Praneeth Karimireddy, Satyen Kale, Mehryar Mohri, Sashank Reddi, Sebastian Stich, and Ananda Theertha Suresh. SCAF-
+FOLD: Stochastic controlled averaging for federated learning. In Hal Daumé III and Aarti Singh, editors, Proceedings of the 37th
+International Conference on Machine Learning, volume 119 of Proceedings of Machine Learning Research, pages 5132–5143.
+PMLR, 13–18 Jul 2020. URL https://proceedings.mlr.press/v119/karimireddy20a.html.
+Jisoo Kim, Sungmin Kang, and Sunwoo Lee. Layer-wise update aggregation with recycling for communication-efficient fed-
+erated learning.
+In D. Belgrave, C. Zhang, H. Lin, R. Pascanu, P. Koniusz, M. Ghassemi, and N. Chen, editors, Ad-
+vances in Neural Information Processing Systems, volume 38, Main Conference, pages 86242–86273. Curran Associates,
+Inc., 2025. doi: 10.52202/085713-2888. URL https://proceedings.neurips.cc/paper_files/paper/2025/
+file/7ccae68f81c1bd9104c304a9d8967048-Paper-Conference.pdf.
+Qinbin Li, Bingsheng He, and Dawn Song. Model-contrastive federated learning. In Proceedings of the IEEE/CVF Conference on
+Computer Vision and Pattern Recognition (CVPR), pages 10713–10722, June 2021a.
+Tian Li, Anit Kumar Sahu, Manzil Zaheer, Maziar Sanjabi, Ameet Talwalkar, and Virginia Smith. Federated optimization in
+heterogeneous networks. In I. Dhillon, D. Papailiopoulos, and V. Sze, editors, Proceedings of Machine Learning and Systems,
+volume 2, pages 429–450, 2020a. URL https://proceedings.mlsys.org/paper_files/paper/2020/file/
+1f5fe83998a09396ebe6477d9475ba0c-Paper.pdf.
+Tian Li, Maziar Sanjabi, Ahmad Beirami, and Virginia Smith. Fair resource allocation in federated learning. In International
+Conference on Learning Representations, 2020b. URL https://openreview.net/forum?id=ByexElSYDr.
+12
+
+
+Preprint
+Tian Li, Shengyuan Hu, Ahmad Beirami, and Virginia Smith. Ditto: Fair and robust federated learning through personalization. In
+Marina Meila and Tong Zhang, editors, Proceedings of the 38th International Conference on Machine Learning, volume 139 of
+Proceedings of Machine Learning Research, pages 6357–6368. PMLR, 18–24 Jul 2021b. URL https://proceedings.
+mlr.press/v139/li21h.html.
+Zongwei Li, Zhonghang Li, Zirui Guo, Xubin Ren, and Chao Huang. Deepcode: Open agentic coding, 2025. URL https:
+//arxiv.org/abs/2512.07921.
+Zijie Lin, Yiqing Shen, Qilin Cai, He Sun, Jinrui Zhou, and Mingjun Xiao. Autop2c: An llm-based agent framework for code repos-
+itory generation from multimodal content in machine learning papers. In ICASSP 2026 - 2026 IEEE International Conference
+on Acoustics, Speech and Signal Processing (ICASSP), pages 12487–12491, 2026. doi: 10.1109/ICASSP55912.2026.11462205.
+Brendan McMahan, Eider Moore, Daniel Ramage, Seth Hampson, and Blaise Aguera y Arcas. Communication-Efficient Learning
+of Deep Networks from Decentralized Data.
+In Aarti Singh and Jerry Zhu, editors, Proceedings of the 20th International
+Conference on Artificial Intelligence and Statistics, volume 54 of Proceedings of Machine Learning Research, pages 1273–
+1282. PMLR, 20–22 Apr 2017. URL https://proceedings.mlr.press/v54/mcmahan17a.html.
+Sohom Mukherjee, Nicolas Loizou, and Sebastian U. Stich. Locally adaptive federated learning, 2024. URL https://arxiv.
+org/abs/2307.06306.
+Kaan Ozkara, Antonious M. Girgis, Deepesh Data, and Suhas Diggavi. A statistical framework for personalized federated learning
+and estimation: Theory, algorithms, and privacy. In The Eleventh International Conference on Learning Representations, 2023.
+URL https://openreview.net/forum?id=FUiDMCr_W4o.
+Sashank J. Reddi, Zachary Charles, Manzil Zaheer, Zachary Garrett, Keith Rush, Jakub Koneˇcný, Sanjiv Kumar, and Hugh Brendan
+McMahan. Adaptive federated optimization. In International Conference on Learning Representations, 2021. URL https:
+//openreview.net/forum?id=LkFG3lB13U5.
+Amirhossein Reisizadeh, Aryan Mokhtari, Hamed Hassani, Ali Jadbabaie, and Ramtin Pedarsani. Fedpaq: A communication-
+efficient federated learning method with periodic averaging and quantization. In Silvia Chiappa and Roberto Calandra, editors,
+Proceedings of the Twenty Third International Conference on Artificial Intelligence and Statistics, volume 108 of Proceedings
+of Machine Learning Research, pages 2021–2031. PMLR, 26–28 Aug 2020. URL https://proceedings.mlr.press/
+v108/reisizadeh20a.html.
+Holger R Roth, Yan Cheng, Yuhong Wen, Isaac Yang, Ziyue Xu, YuanTing Hsieh, Kristopher Kersten, Ahmed Harouni, Can Zhao,
+Kevin Lu, Zhihong Zhang, Wenqi Li, Andriy Myronenko, Dong Yang, Sean Yang, Nicola Rieke, Abood Quraini, Chester Chen,
+Daguang Xu, Nic Ma, Prerna Dogra, Mona G Flores, and Andrew Feng. NVIDIA FLARE: Federated learning from simulation
+to real-world. In Workshop on Federated Learning: Recent Advances and New Challenges (in Conjunction with NeurIPS 2022),
+2022. URL https://openreview.net/forum?id=hD9QaIQTL_f.
+Minseok Ryu, Youngdae Kim, Kibaek Kim, and Ravi K Madduri. Appfl: open-source software framework for privacy-preserving
+federated learning. In 2022 IEEE International Parallel and Distributed Processing Symposium Workshops (IPDPSW), pages
+1074–1083. IEEE, 2022.
+Minju Seo, Jinheon Baek, Seongyun Lee, and Sung Ju Hwang. Paper2code: Automating code generation from scientific pa-
+pers in machine learning. In The Fourteenth International Conference on Learning Representations, 2026. URL https:
+//openreview.net/forum?id=3DcaUTjdKc.
+The TensorFlow Federated Authors. TensorFlow Federated. https://github.com/google-parfait/tensorflow-
+federated, 2018. Version 0.86.0.
+Raffael Theiler, Ludovico Comito, David Leko, Leandro Von Krannichfeldt, Lev Telyatnikov, and Olga Fink. From paper to
+benchmark: agentic, framework-based reproduction of under-specified methods in machine health intelligence, 2026. URL
+https://arxiv.org/abs/2605.28371.
+Bin Wang, Tianyao He, Linke Ouyang, Fan Wu, Zhiyuan Zhao, Tao Chu, Yuan Qu, Zhenjiang Jin, Weijun Zeng, Ziyang Miao,
+et al. Mineru2. 5-pro: Pushing the limits of data-centric document parsing at scale. arXiv preprint arXiv:2604.04771, 2026.
+Haozhao Wang, Haoran Xu, Yichen Li, Yuan Xu, Ruixuan Li, and Tianwei Zhang. FedCDA: Federated learning with cross-
+rounds divergence-aware aggregation.
+In The Twelfth International Conference on Learning Representations, 2024.
+URL
+https://openreview.net/forum?id=nbPGqeH3lt.
+Jianyu Wang, Qinghua Liu, Hao Liang, Gauri Joshi, and H. Vincent Poor. Tackling the objective inconsistency problem in heteroge-
+neous federated optimization. In H. Larochelle, M. Ranzato, R. Hadsell, M.F. Balcan, and H. Lin, editors, Advances in Neural In-
+formation Processing Systems, volume 33, pages 7611–7623. Curran Associates, Inc., 2020. URL https://proceedings.
+neurips.cc/paper_files/paper/2020/file/564127c03caab942e503ee6f810f54fd-Paper.pdf.
+Xingyao Wang, Boxuan Li, Yufan Song, Frank F. Xu, Xiangru Tang, Mingchen Zhuge, Jiayi Pan, Yueqi Song, Bowen Li, Jaskirat
+Singh, Hoang H. Tran, Fuqiang Li, Ren Ma, Mingzhang Zheng, Bill Qian, Yanjun Shao, Niklas Muennighoff, Yizhe Zhang,
+Binyuan Hui, Junyang Lin, Robert Brennan, Hao Peng, Heng Ji, and Graham Neubig. Openhands: An open platform for AI
+software developers as generalist agents. In The Thirteenth International Conference on Learning Representations, 2025. URL
+https://openreview.net/forum?id=OJd3ayDDoF.
+Yanzheng Xiang, Hanqi Yan, Shuyin Ouyang, Lin Gui, and Yulan He.
+Scireplicate-bench: Benchmarking LLMs in agent-
+driven algorithmic reproduction from research papers. In Second Conference on Language Modeling, 2025. URL https:
+//openreview.net/forum?id=8LoPjpvWde.
+13
+
+
+Preprint
+Shuo Yan, Ruochen Li, Ziming Luo, Zimu Wang, Daoyang Li, Liqiang Jing, Kaiyu He, Peilin Wu, Juntong Ni, George Michalopou-
+los, Yue Zhang, Ziyang Zhang, Mian Zhang, Zhiyu Chen, and Xinya Du.
+LMR-BENCH: Evaluating LLM agent’s abil-
+ity on reproducing language modeling research.
+In Christos Christodoulopoulos, Tanmoy Chakraborty, Carolyn Rose, and
+Violet Peng, editors, Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing, pages
+6164–6186, Suzhou, China, November 2025. Association for Computational Linguistics.
+ISBN 979-8-89176-332-6.
+doi:
+10.18653/v1/2025.emnlp-main.314. URL https://aclanthology.org/2025.emnlp-main.314/.
+John Yang, Carlos Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao, Karthik Narasimhan, and Ofir Press. Swe-agent: Agent-
+computer interfaces enable automated software engineering. In A. Globerson, L. Mackey, D. Belgrave, A. Fan, U. Paquet,
+J. Tomczak, and C. Zhang, editors, Advances in Neural Information Processing Systems, volume 37, pages 50528–50652. Curran
+Associates, Inc., 2024.
+doi: 10.52202/079017-1601.
+URL https://proceedings.neurips.cc/paper_files/
+paper/2024/file/5a7c947568c1b1328ccc5230172e1e7c-Paper-Conference.pdf.
+Daoguang Zan, Bei Chen, Zeqi Lin, Bei Guan, Wang Yongji, and Jian-Guang Lou. When language model meets private library. In
+Yoav Goldberg, Zornitsa Kozareva, and Yue Zhang, editors, Findings of the Association for Computational Linguistics: EMNLP
+2022, pages 277–288, Abu Dhabi, United Arab Emirates, December 2022. Association for Computational Linguistics. doi:
+10.18653/v1/2022.findings-emnlp.21. URL https://aclanthology.org/2022.findings-emnlp.21/.
+Fengji Zhang, Bei Chen, Yue Zhang, Jacky Keung, Jin Liu, Daoguang Zan, Yi Mao, Jian-Guang Lou, and Weizhu Chen. Re-
+poCoder: Repository-level code completion through iterative retrieval and generation. In Houda Bouamor, Juan Pino, and
+Kalika Bali, editors, Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing, pages 2471–
+2484, Singapore, December 2023. Association for Computational Linguistics. doi: 10.18653/v1/2023.emnlp-main.151. URL
+https://aclanthology.org/2023.emnlp-main.151/.
+Kechi Zhang, Jia Li, Ge Li, Xianjie Shi, and Zhi Jin. CodeAgent: Enhancing code generation with tool-integrated agent systems for
+real-world repo-level coding challenges. In Lun-Wei Ku, Andre Martins, and Vivek Srikumar, editors, Proceedings of the 62nd
+Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers), pages 13643–13658, Bangkok,
+Thailand, August 2024. Association for Computational Linguistics. doi: 10.18653/v1/2024.acl-long.737. URL https://
+aclanthology.org/2024.acl-long.737/.
+Xuanle Zhao, Zilin Sang, Yuxuan Li, Qi Shi, Weilun Zhao, Shuo Wang, Duzhen Zhang, Xu Han, Zhiyuan Liu, and Maosong Sun.
+AutoReproduce: Automatic AI experiment reproduction with paper lineage. In Maria Liakata, Viviane P. Moreira, Jiajun Zhang,
+and David Jurgens, editors, Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume
+1: Long Papers), pages 21920–21942, San Diego, California, United States, July 2026. Association for Computational Linguis-
+tics. ISBN 979-8-89176-390-6. doi: 10.18653/v1/2026.acl-long.1001. URL https://aclanthology.org/2026.acl-
+long.1001/.
+Mingyang Zhou, Quanming Yao, Lun Du, Lanning Wei, and Da Zheng. Reflective paper-to-code reproduction enabled by fine-
+grained verification, 2025. URL https://arxiv.org/abs/2508.16671.
+Shuyan Zhou, Uri Alon, Frank F. Xu, Zhengbao Jiang, and Graham Neubig. Docprompting: Generating code by retrieving the
+docs. In The Eleventh International Conference on Learning Representations, 2023. URL https://openreview.net/
+forum?id=ZTCxT2t2Ru.
+Alexander Ziller, Andrew Trask, Antonio Lopardo, Benjamin Szymkow, Bobby Wagner, Emma Bluemke, Jean-Mickael Nounahon,
+Jonathan Passerat-Palmbach, Kritika Prakash, Nick Rose, Théo Ryffel, Zarreen Naowal Reza, and Georgios Kaissis. Pysyft: A
+library for easy federated learning. 2021. URL https://api.semanticscholar.org/CorpusID:236690571.
+14
+
+
+Preprint
+Appendix
+Contents
+A Survey of FL Papers at Recent ML Venues
+15
+B Extended Related Work
+16
+C Details of Paper2Frame
+18
+D Details of FrameJudge
+18
+D.1. Judge Map and Grading
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 19
+D.2. Judge Validation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 20
+E Details of the Experimental Setup
+21
+E.1. Agent and Sandbox Settings
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 21
+E.2. Framework Checkouts . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 21
+F Analysis of Deductions in FrameJudge Scores
+21
+G Settings of the Training Experiments
+22
+G.1. Comparison with Reference Code . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 22
+G.2. Non-IID Comparison
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 23
+H Example Implementations of Paper2Frame
+24
+A
+Survey of FL Papers at Recent ML Venues
+We collected every main-track paper accepted at ICLR, ICML, and NeurIPS from 2019 to 2025 from the official
+conference listings and count a paper as an FL paper if its title or abstract contains the case-insensitive substring
+federat. For each FL paper, we extracted the GitHub links from the main text of its PDF, excluding the reference
+list, and kept the repositories of the authors’ own code.
+A repository builds on an FL package when it imports the package in a .py or .ipynb file or declares it in a
+requirements, pyproject.toml, setup.*, conda, or pip install file.
+We count only FL packages that were actively maintained in November 2026, that is, packages whose GitHub repos-
+itory is not archived, that have announced no end of development, and that received human-authored commits on the
+default branch in the past 12 months. Seven packages qualify: Flower (Beutel et al., 2020), NVIDIA FLARE (Roth
+et al., 2022), PySyft (Ziller et al., 2021), APPFL (Ryu et al., 2022), Fed-BioMed (Cremonesi et al., 2025), FEDn (Ek-
+mefjord et al., 2022), and TensorFlow Federated (The TensorFlow Federated Authors, 2018).
+The condensed crawling code is as follows.
+# Condensed from the crawling pipeline
+import re, collections
+VENUES = ["ICLR", "ICML", "NeurIPS"]
+YEARS = range(2019, 2026)
+ACTIVE_PACKAGES = {
+"Flower": ("flwr", ["flwr"]),
+"NVFlare": ("nvflare", ["nvflare"]),
+"PySyft": ("syft", ["syft", "pysyft"]),
+"APPFL": ("appfl", ["appfl"]),
+"Fed-BioMed": ("fedbiomed", ["fedbiomed", "fed-biomed"]),
+15
+
+
+Preprint
+2019
+2020
+2021
+2022
+2023
+2024
+2025
+Year (ICLR + ICML + NeurIPS)
+0
+50
+100
+150
+200
+# papers
+FL paper
+w/o package (standalone)
+w/ package
+Figure 6: FL papers at ICLR, ICML, and NeurIPS from 2019 to 2025 and the code released with them. Of 861 FL papers, 408
+released code, and 37 of these build on a maintained FL framework.
+"FEDn": ("fedn", ["fedn"]),
+"TensorFlow Federated": ("tensorflow_federated",
+["tensorflow-federated", "tensorflow_federated"]),
+}
+OWN = re.compile(r"our (source )?code|we (release|provide|open-?source)|"
+r"code (is|will be) (publicly )?available|official implementation")
+# Step 1-2: accepted main-track papers -> FL papers
+def fl_papers(venue, year):
+papers = load_accepted(venue, year)
+# virtual-site JSON / PMLR / NeurIPS proc.
+return [p for p in papers
+if "federat" in (p["title"] + " " + p["abstract"]).lower()]
+# Step 3: authors’ own GitHub repos from the paper body
+def own_repos(paper):
+text, links = pdf_text(fetch_pdf(paper))
+# PMLR/proceedings, else OpenAlex OA
+body = strip_reference_list(text)
+# keep main text and appendix
+cands = [r for r in github_links(body, links) if r not in THIRD_PARTY]
+return [r for r in cands
+if name_matches_method(r, paper)
+# repo named after method
+or OWN.search(context(body, r))
+# "our code is available at"
+or (len(cands) == 1 and not cited_as_other(body, r))]
+# Step 4: dependency evidence only (imports / requirements / pip install)
+def packages_used(repo):
+hits = set()
+for path, src in iter_files(download_tarball(repo)):
+# .py .ipynb req/toml/yml
+for pkg, (mod, dists) in ACTIVE_PACKAGES.items():
+if re.search(rf"(?m)^\s*(from|import)\s+{mod}\b", src) or \
+(is_dependency_file(path) and any(d in src for d in dists)):
+hits.add(pkg)
+return hits
+# Step 5: per-year counts
+papers, with_repo, with_pkg = (collections.Counter() for _ in range(3))
+for v in VENUES:
+for y in YEARS:
+for p in fl_papers(v, y):
+papers[y] += 1
+repos = own_repos(p)
+with_repo[y] += bool(repos)
+with_pkg[y] += any(packages_used(r) for r in repos)
+B
+Extended Related Work
+Table 7 compares Paper2Frame with paper-to-code systems and with systems that implement papers inside existing
+code, which Section 2 discusses.
+16
+
+
+Preprint
+System
+Code location
+Source of
+framework
+knowledge
+Code placement
+Agent design
+Fix
+loop
+Paper
+lineage
+Paper2Code
+New repository
+–
+Files the agent
+designs
+Plan, analyze, write
+in fixed stages
+×
+×
+DeepCode
+New repository
+–
+Files the agent
+designs
+Blueprint, memory
+of written files,
+retrieval of related
+code
+✓
+✓
+AutoReproduce
+New experiment
+code
+–
+Files the agent
+designs
+Research agent and
+code agent
+✓
+✓
+HiRAS
+New repository
+–
+Files the agent
+designs
+Manager agents over
+specialized agents
+✓
+×
+ResearchCodeAgent Starter script given
+with the task
+Reading the given
+script
+Edits inside the
+given script
+Planner dispatching
+role-specific workers
+✓
+input
+NeRFify
+One existing
+framework of its
+field
+Hand-written
+grammar and code
+examples
+Fixed set of plugin
+files
+Per-file agents in
+dependency order
+✓
+✓
+PHM reproduction
+Benchmarking
+framework of its
+field
+Predefined slots and
+task contracts
+Six fixed slots
+Orchestrator with
+one skill per slot
+✓
+×
+Paper2Frame
+Three existing FL
+frameworks
+Extracted from the
+framework source
+Extension point
+chosen for each
+algorithm step
+Framework map,
+then description,
+plan, review, code
+✓
+×
+Table 7: Comparison of Paper2Frame with existing paper-to-code systems. Code placement is how the system decides where each
+piece of code goes, fix loop marks whether it runs its code and repairs it, and paper lineage marks whether it retrieves the papers
+that the target paper builds on, with input when the task supplies their code.
+Standalone paper-to-code systems.
+Paper2Code (Seo et al., 2026) generates a repository from the paper alone in
+three stages. Planning writes an overall plan, an architecture design with a file list and class and sequence diagrams,
+a logic design that orders the files, and a configuration file, analysis describes each file, and coding writes the files
+in that order. Its pipeline writes the files without running them. DeepCode (Li et al., 2025) first distills the paper
+into an implementation blueprint with concept, algorithm, and code-planning agents. It then writes the files with a
+code memory that summarizes the interface and dependencies of every written file and with retrieval of code from
+repositories that the paper cites or that an online search finds, and it finally checks the repository statically and runs its
+entry points in a sandbox until they execute. AutoReproduce (Zhao et al., 2026) uses a research agent and a code agent
+in three phases. Literature review reads the paper, paper lineage retrieves the papers it cites and clones their repositories
+as reference code, and code development acquires the data, writes the experiment script, runs it, and repairs it from
+its error tracebacks. HiRAS (Hong et al., 2026) keeps the planning, analysis, and coding phases of Paper2Code, splits
+planning into specialized sub-agents, adds an execution agent that runs the code, and places manager agents above
+them that inspect intermediate outputs and invoke the agents again. All four systems write standalone code whose
+files, training loop, and data loading they design themselves.
+Systems that implement papers inside given code.
+ResearchCodeAgent (Gandhi et al., 2024) receives a methodol-
+ogy description, a data description, pseudocode, and starter code, and edits the starter script to implement the method.
+A planner with short- and long-term memory dispatches role-specific workers and actions that execute, inspect, and
+undo edits, and for complex methods the task also supplies the code of the cited papers. NeRFify (Jain et al., 2026)
+turns NeRF papers into trainable plugins of Nerfstudio. It formalizes the framework as a context-free grammar,
+resolves components from the cited papers, generates the plugin files in dependency order with one agent per file
+under frozen interfaces, and repairs them with smoke tests and a critique agent that inspects rendered views. The
+PHM reproduction system (Theiler et al., 2026) implements prognostics and health management papers in an existing
+benchmarking framework of that field. It maps each paper onto six typed slots, namely task, data source, transform,
+sequencer, model, and evaluator, under the fixed task contracts of the framework, records every under-specified choice
+as an assumption, and verifies each run with sanity checks. In these three systems the place of the new code comes with
+the task or is prepared in advance, as a given script, a grammar of one framework, or predefined slots. Paper2Frame
+finds these places itself in the source of a third-party framework, and the same workflow serves three FL frameworks
+whose abstractions differ.
+17
+
+
+Preprint
+C
+Details of Paper2Frame
+This section gives the task and the workflow of Section 3 for FL. The workflow uses the same code and prompts for
+every framework, paper, and model, and facts specific to a framework enter through the framework map.
+Task.
+Each instance pairs an FL paper with a framework checkout. The target is the main algorithm of the paper,
+the method of its title and abstract as its algorithm boxes, method section, and appendix define it. The system returns
+generated code with server and client components at the extension points of the framework and an entry script that
+runs a few rounds on small synthetic data through the framework. The paper determines what each party computes,
+what is sent, and which party keeps which state for how long, and the framework determines where each part lives. For
+FedProx (Li et al., 2020a), the proximal term belongs to the local objective of the client, so it enters at the client-side
+training hook of the framework, which is the trainer in APPFL, the client executor in NVIDIA FLARE, and the client
+app in Flower, and it uses a snapshot of the global model that the client takes when it receives the model in each round,
+while the server keeps the weighted average of the framework.
+Framework map and walking skeleton.
+The map agent reads the framework checkout and writes a framework
+map in which every fact cites a file and line range. The map describes the architecture, the extension points, the
+configuration, the reusable components such as the default aggregation and the base local training loop, and how the
+runner drives a round. It also records six data paths that FL algorithms use, namely server aggregation, client local
+training, persistent per-client state, extra data from the server to a client, extra data from a client to the server including
+partial and compressed uploads, and the participants of a round. The skeleton runs a few rounds of FedAvg over three
+clients with synthetic data under the runner of the framework and tests each data path, for instance by sending an extra
+tensor from the server and printing what the client receives. The map is accepted when the skeleton exits with code 0
+and every data-path test prints its result.
+Algorithm description.
+The coding agent reads the paper and writes the description in three parts. The first part
+states the scope and lists the elements of the algorithm. The second states what each element computes, from initial-
+ization through local training, the client update, aggregation, the kept state, and the hyperparameters to the outputs,
+with the round at which each symbol takes its value. The third lists values to print, each of which one party can observe
+from values it holds, such as the norm of a control variate that the client sends. When the paper leaves a choice open
+or contradicts itself, the agent records its reading with the paper lines, the options, the choice, and the reason.
+Plan.
+With the framework checkout, the map, and the skeleton in view, the agent writes a plan that describes how
+one round of the algorithm runs on the framework and where each value comes from. For every element and every
+value to print, the plan names the framework location that implements it and states whether the framework provides
+the part as it is, extends it at a hook, or receives new code at an extension point. The plan ends with the files to create
+and the run that prints the values.
+Review.
+A reviewer agent in a separate context reads the paper first and then the description, the plan, the recorded
+readings, the framework checkout, the map, and the skeleton. It reports an element that departs from the paper in its
+formula, sign, weighting, round of a value, or scope, and a plan that changes the description, often because a default
+of the framework, such as a full-model upload, client objects reset every round, or sample-count weighting, replaces
+part of the algorithm. It also reports a framework mechanism that would keep a lost part of the algorithm intact, a
+value that the plan takes from no real source, a value to print that a wrong implementation would also pass, a recorded
+reading that departs from the paper, an open point settled without a recorded reading, a part of the network dropped
+because the model of the skeleton lacks it, and a component written anew where the framework already provides it.
+Each problem comes with evidence from the paper, the description, the plan, or the framework source, together with a
+fix. The coding agent checks each problem against the paper and revises the description or the plan where the problem
+is confirmed.
+Implementation.
+The agent copies the runner of the skeleton into the generated code, writes the server and client
+components that the plan names, runs the entry script in a sandbox, and compares the printed values with the descrip-
+tion.
+D
+Details of FrameJudge
+FrameJudge grades in three steps. A criteria model builds the judge map from the paper and the framework source, a
+grading model grades each implementation against the judge map, and a scoring script computes the scores from the
+verdicts, the execution trace, and the exit status of the run. We use Claude Sonnet 5.5 as the criteria model and Claude
+Haiku 5.5 as the grading model, and Table 8 lists the parts of the judge map.
+18
+
+
+Preprint
+Part
+Unit
+Built from
+Used to judge
+Algorithm checklist
+paper
+the paper
+whether the algorithm behaves as
+the paper defines it
+Item labels
+paper
+the paper and its algorithm check-
+list
+which checklist items count to-
+ward the score, which readings
+are accepted, and which need ev-
+idence from the run
+Algorithm–framework rubric
+paper × framework
+the algorithm checklist and the
+framework source
+whether the code is built well
+on the framework:
+where each
+change belongs, which framework
+features to reuse, and where each
+kept value lives
+Framework-integrity criteria
+framework
+the framework source
+whether an edit of framework files
+damages behavior that other users
+rely on
+Table 8: Parts of the judge map. The algorithm checklist and the item labels define algorithm accuracy, and the algorithm–
+framework rubric and the framework-integrity criteria define framework faithfulness.
+D.1
+Judge Map and Grading
+Algorithm checklist.
+For each paper, the criteria model writes 8 to 25 items on how the main algorithm behaves,
+where the main algorithm is the procedure that the algorithm box and the method section define. Each item states
+one fact with its formula, signs, weights, and the round whose value it uses, and cites the lines of the paper it comes
+from. The items cover the quantities each party computes, the content of the client update and the server broadcast,
+the owner and lifetime of every state, initial values, aggregation weights, and boundary cases such as the first round.
+Settings that an implementation may choose, such as the dataset, the model, the number of clients and rounds, and the
+hyperparameter values, are left to the experiment. When the paper states a step in two ways that disagree, such as an
+algorithm box and an equation in the text, the item accepts every reading the paper supports.
+Item labels.
+A second call labels each item of the checklist. The labels mark whether the item already holds for
+FedAvg or is specific to the algorithm, whether it comes only from the experiment section or a proof and is reported
+apart from the score, which alternative readings the paper permits, which items are variants of which any one suffices,
+and whether the item needs evidence from the run.
+Algorithm–framework rubric.
+For each pair of paper and framework, an agent with read-only access to the frame-
+work source writes the rubric from the algorithm checklist. For every part where the algorithm departs from FedAvg,
+the rubric names each public extension point of the framework that can hold the change. It also names the round
+runner of the framework, the framework features to reuse, whether any change requires editing framework files, and
+where each kept value belongs in a deployment.
+Framework-integrity criteria.
+For each framework, an agent with read-only access to the source describes the be-
+havior that every user relies on, namely round execution, client selection, transport, default aggregation, configuration,
+and error handling, and lists the kinds of edits that keep this behavior and the kinds that damage it.
+Grading.
+The grading model grades each implementation in a separate session with read-only access to the generated
+code, its execution evidence, the paper, and the framework source, and receives the labeled checklist and the rubric
+in its prompt. The execution evidence holds the exit status, the end of the output, and the execution trace. The judge
+grades the code that is reachable from the entry script or executed in the run, and every file of the generated code when
+the run failed. Whether a value is kept and used correctly and what an update or a broadcast carries are judged on
+the checklist, and where the value is stored and through which channel it travels are judged on the rubric. When the
+generated code changes existing lines of framework files, the judge also receives the difference and the framework-
+integrity criteria. Every verdict comes with file and line evidence.
+Verdicts.
+An item of the checklist is correct when the code computes what it states, partial when only part of it holds,
+wrong when the code computes something else, and missing when the code has no implementation of it. An item is
+partial or wrong only when a computation, the content of an update or a broadcast, or the owner or lifetime of a kept
+value differs in substance during training, and an item on the output of the algorithm holds when every output model
+is computed as the paper defines it by the end of training. Table 9 lists the verdicts on framework use. The features to
+reuse are those that the framework provides for the steps the algorithm leaves unchanged, namely the loading of user
+components, the data loader of each client, the base local training loop, the default client selection and aggregation
+where the algorithm uses their plain form, the transport of models, and the loading and saving of models. A feature is
+19
+
+
+Preprint
+Aspect
+Verdicts
+Decided by
+Location of each change
+official extension point; elsewhere in the
+framework; outside the framework; not
+applicable
+judge
+Round driver
+framework runner;
+own runner with
+framework components; own runner with
+own communication; no framework
+tracer
+Each framework feature to reuse
+reused; reimplemented; not applicable
+judge
+Edits of framework files
+none; needed; not needed; core damaged
+judge
+Each state
+valid in a deployment; valid only in sim-
+ulation; not implemented
+judge
+Table 9: Verdicts of the judge on framework use. The scoring script computes framework faithfulness
+from these verdicts with the rules of Table 10.
+Measure
+Rule
+Run success
+exit code 0 within the time limit
+Algorithm
+accuracy
+(correct + 1
+2 partial) / required checklist items; a set of variants counts once with its
+best verdict; checklist items from the experiment section or a proof are reported apart
+Framework
+faithfulness
+0 without the framework, with an own runner and own communication, or with an edit
+that breaks the framework-integrity criteria
+at most 0.2 with an own runner around framework components
+at most 0.6 with a change outside any framework component
+otherwise 1−0.2 n−0.4 (1−r) for n issues and the reuse rate r, at least 0.2; an issue
+is a change at a location the algorithm–framework rubric does not admit, an unneeded
+edit of framework files, or a state kept where it would not exist in a deployment
+Table 10: Scoring rules for run success, algorithm accuracy, and framework faithfulness. The scoring
+script applies these rules to the exit status, the execution trace, and the verdicts of the judge.
+reimplemented when the generated code does on the executed path the job that the feature would do unchanged, and
+the reuse rate is the share of applicable features that are reused. An edit damages the core when it changes existing
+lines of a framework file and breaks or alters behavior that the framework-integrity criteria describe.
+Scores.
+Table 10 gives the rules by which the scoring script computes the three measures. The entry script runs
+without arguments on a clean copy of the generated code in the sandbox with synthetic data, and the run succeeds
+when it exits with code 0 within 1,800 seconds. During the run, a tracer records which functions of the generated code
+execute and which framework functions are on the call stack at that time, and classifies the round driver from these
+records. The round driver therefore comes from the trace, except for an implementation that did not run, where the
+judge reads it from the code.
+D.2
+Judge Validation
+We test the judge by planting defects in generated code that it graded as correct. Each changed copy differs from its
+original in one place, carries no marker of the change, and is run, traced, and graded with the same judge map and
+prompt. A defect counts as detected when the verdict it targets moves away from correct, or, for a defect in the round
+driver, when the trace no longer finds the framework runner. Table 11 lists the defects.
+We plant 30 defects, 21 in the algorithm and 9 in the use of the framework, into the nine implementations of FedProx,
+Ditto, and SCAFFOLD that GPT-5.6 Luna generated on the three frameworks, and every changed copy still exits with
+code 0. The judge detects all 9 framework defects and 20 of the 21 algorithm defects. The missed defect replaces
+random client selection with a fixed choice of two clients, which the checklist treats as a setting of the experiment, so
+this verdict follows the judge map. Verdicts also move away from correct on 28 items that no defect targets, in 14 of
+the 30 copies. Most of these items depend on the changed computation, such as the item that the proximal term acts
+on training after the term was detached, and six concern code that the defect leaves unchanged. A second grading of
+20
+
+
+Preprint
+Planted defect
+Target verdict
+Detected
+Algorithm
+Sign flip in an update rule
+checklist item
+4/4
+Wrong aggregation weights
+checklist item
+4/4
+State reset every round
+checklist item
+2/2
+Gradient detached from a term that must train
+checklist item
+2/2
+Value not sent
+checklist item
+3/3
+Wrong handling of participants
+checklist item
+2/3
+Wrong anchor of a regularizer
+checklist item
+3/3
+Framework
+Framework runner replaced by an own runner
+round driver
+3/3
+A framework feature rewritten by hand (e.g. the default aggregation)
+feature reuse
+3/3
+Client state moved to a global variable
+state placement
+3/3
+Table 11: Planted defects and their detection by FrameJudge. Each defect is planted in an implementation
+that the judge graded as correct, and the target verdict is the verdict that the defect should change.
+the nine unchanged implementations with the same code, judge map, and prompt agrees on 147 of the 150 checklist
+verdicts and 145 of the 154 framework verdicts, changes the framework score of three implementations by at most
+0.10, and changes the algorithm score of one from 1.0 to 0.89.
+E
+Details of the Experimental Setup
+E.1
+Agent and Sandbox Settings
+Paper2Frame gives the coding agent 200 turns for the implementation stage and the reviewer agent 60 turns, and direct
+generation and the porting agent get a budget of 260 turns. gpt-oss-120b is served locally with temperature 0.2. All
+agents share the same file tools and the same code sandbox, which runs on CPU without internet access. Every agent
+works within a context budget of 90K tokens with the same compaction of old tool outputs, at most 32,000 output
+tokens and 600 seconds per request, and 12 hours per run. For paper-to-code + porting, the cost counts both the
+standalone system and the porting agent. DeepCode with gpt-oss-120b and Paper2Code with GPT-5.6 Luna produced
+no output for one paper each, so these two routes cover 33 cells, and their averages are taken over these cells.
+E.2
+Framework Checkouts
+Every system works on the same framework checkouts, which we prepare with two rules that are the same for the three
+frameworks. The first rule removes the implementations of the algorithms under study, since code that only imports or
+switches on an existing implementation would run and be graded without implementing anything. We removed FedOpt
+(FedAdam, FedYogi, and FedAdagrad), FedAvgM, FedProx, SCAFFOLD, Ditto, q-FFL, and FedNova wherever a
+framework ships them, together with their exports, helper losses, and options of stock components, and the other
+papers of the main results have no implementation in any of the three frameworks. The second rule removes code
+that neither implements nor runs an algorithm: deployment, provisioning, dashboards, and command-line tools, edge
+support, adapters for other learning libraries, federated statistics, private set intersection and homomorphic encryption,
+documentation, tests, and examples. Everything an algorithm can build on stays, namely FedAvg, the base classes of
+trainers, aggregators, schedulers, strategies, executors, controllers, and filters, communication, configuration, model
+and data utilities, compression and privacy utilities, and the local simulator of each framework, together with every
+module that the remaining code imports. Files are removed as a whole, and the only edits are import lines and registry
+entries of the removed files. Table 12 gives the size of each checkout before and after. After the removal, every import
+of the remaining modules resolves, and a plain FedAvg run through the simulator of each framework exits with code
+0 and is traced as driven by the framework.
+F
+Analysis of Deductions in FrameJudge Scores
+This section breaks down where the implementations of the main results lose points, pooled over the 12 papers and
+three frameworks.
+21
+
+
+Preprint
+Before
+After
+Framework
+Version
+Files
+Lines Files
+Lines
+APPFL
+1.11.0
+232
+38,617
+188
+31,806
+NVIDIA FLARE 2.9.0
+1,179 215,625
+714 135,300
+Flower
+1.39.0
+588
+94,734
+568
+91,034
+Table 12: Size of each framework checkout before and after preprocessing, in
+Python files and lines. The counts before preprocessing exclude documentation
+and, for Flower, the unit tests inside the package.
+Checklist category
+Direct Porting Paper2Frame
+Initialization
+20
+16
+3
+Local update
+25
+24
+4
+Client after local training
+22
+20
+7
+Server-to-client content
+24
+14
+4
+Client-to-server content
+19
+14
+5
+Values kept local
+10
+14
+2
+Server aggregation
+14
+20
+9
+Server update
+16
+22
+6
+State across rounds
+20
+20
+6
+Client participation
+31
+15
+6
+Model structure
+10
+16
+2
+Terms on the gradient
+26
+20
+4
+Edge cases
+25
+26
+16
+Steps of plain FedAvg
+17
+9
+2
+Steps specific to the algorithm
+22
+23
+7
+Table 13: Algorithm deductions by checklist category. Each value is the share
+(%) of required checklist items not graded correct over all coding models, and
+Porting pools the three paper-to-code systems with porting.
+Algorithm.
+Table 13 gives the share of required checklist items that are not graded correct in each category. Pa-
+per2Frame misses between 2 and 9% of the items in every category except edge cases such as the first round, where it
+misses 16%. Direct generation misses most on client participation, on terms that act on the training gradient, and on
+the local update, and paper-to-code + porting misses most on edge cases, the local update, and the server update. Both
+baselines also miss steps that plain FedAvg already has, such as what the client sends and which clients take part, 17
+and 9% against 2% for Paper2Frame. Of the items that Paper2Frame does not get right, 57% are partial, 32% wrong,
+and 11% missing, while 33% of those of direct generation and 27% of those of paper-to-code + porting are missing
+from the code altogether.
+Framework.
+Table 14 splits the framework deductions. Most implementations of the baselines that score 0 either
+drive execution with a runner of their own or never start the framework, and direct generation with gpt-oss-120b mostly
+edits framework files in ways that break other users of the framework. Among implementations that score above 0,
+Paper2Frame loses points mostly through reuse, by writing again a framework feature such as the default aggregation
+or the data loading, and its reuse loss of 0.10 to 0.12 is close to that of the baselines. With gpt-oss-120b, 11% of
+its implementations also place a change at a location the rubric does not admit. The baselines lose further points
+through edits of framework files that the algorithm does not need and through runners of their own around framework
+components. Reuse is therefore the main room for improvement that remains for Paper2Frame.
+G
+Settings of the Training Experiments
+This section gives the settings of the two experiments that train the generated implementations.
+G.1
+Comparison with Reference Code
+For each paper of §6.2, we take its cheapest representative experiment, and Table 15 lists the setting of each paper.
+Where the paper and the reference code disagree on a value, we use the default of the reference code, since both
+22
+
+
+Preprint
+Framework faithfulness 0
+Framework faithfulness above 0
+Model
+Route
+Impl. All
+Own
+runner
+Never
+runs
+Edited
+files
+Other Impl. Mean
+score
+Reuse
+loss
+Misplaced
+(%)
+Unneeded
+edit (%)
+Own
+runner
+(%)
+gpt-oss-120b
+Direct
+36
+13
+3
+0
+9
+1
+23
+0.74
+0.09
+4
+39
+17
+Porting
+105
+29
+16
+9
+1
+3
+76
+0.74
+0.11
+9
+11
+12
+Paper2Frame
+36
+1
+1
+0
+0
+0
+35
+0.86
+0.12
+11
+0
+0
+GPT-5.6 Luna
+Direct
+36
+23
+12
+6
+5
+0
+13
+0.67
+0.13
+0
+31
+31
+Porting
+105
+101
+60
+34
+7
+0
+4
+0.20
+0.34
+25
+75
+100
+Paper2Frame
+36
+0
+0
+0
+0
+0
+36
+0.88
+0.12
+0
+0
+0
+Claude Sonnet 5 Direct
+24
+3
+0
+2
+0
+1
+21
+0.86
+0.08
+5
+24
+5
+Paper2Frame
+24
+0
+0
+0
+0
+0
+24
+0.89
+0.10
+4
+0
+0
+Table 14: Framework deductions by cause for each model and route. The left part counts implementations with framework faith-
+fulness 0 by cause, each assigned to one cause in the order edited framework, own runner, framework never runs. The right part
+covers implementations that score above 0: reuse loss is the mean of the term 0.4 (1 −r) of the scoring rule, and the last three
+columns give the share of implementations with at least one change at a location the rubric does not admit, one unneeded edit of
+framework files, and a runner of their own around framework components.
+Paper
+Reference code
+Data and model
+Clients
+(per round)
+Local work Batch
+Client learning rate
+Algorithm values
+Rounds
+FedOpt
+TensorFlow Federated federated EMNIST, 62 classes,
+CNN with dropout
+3,400 (10)
+1 epoch
+20
+10−1.5
+FedAdam, server learning
+rate 10−2.5, τ = 10−4
+1,500
+FedProx
+TensorFlow 1
+FEMNIST as distributed,
+multinomial logistic regression
+200 (10),
+90% stragglers
+20 epochs
+10
+0.003
+µ = 1
+200
+Ditto
+TensorFlow 1
+FEMNIST as distributed,
+CNN
+206 (10, by
+sample count)
+10 iterations 10
+0.01
+λ = 1, clean data
+5,000
+q-FFL
+TensorFlow 1
+Vehicle, linear SVM
+23 (10, by
+sample count)
+1 epoch
+64
+0.01
+q = 5
+20
+FedDyn
+PyTorch
+EMNIST letters, MLP,
+Dirichlet 0.3
+100 (each with
+probability 0.1) 50 epochs
+50
+0.1, ×0.998 per round,
+weight decay 10−4
+α = 0.01
+1,000
+FedLUAR
+TensorFlow 2
+LEAF FEMNIST, CNN
+128 (32)
+20 steps
+20
+0.01, ×0.1 at rounds 100
+and 150, momentum 0.9
+δ = 2
+200
+SCAFFOLD PyTorch
+EMNIST balanced, logistic
+regression, label shards
+100 (20)
+1 epoch
+0.2 of the
+client data
+0.05, momentum 0.9,
+cosine schedule
+server learning rate 1
+1,000
+Table 15: Experimental setting of each paper in the comparison with reference code. Reference code gives the library of the official
+code, and both implementations run under the setting of each row.
+implementations run under the same setting. The generated code runs in a copy that is set to this experiment by
+replacing only the experiment harness, namely the dataset, the model, the hyperparameter values, the batching and
+learning-rate schedule of local training, the participation schedule, and the evaluation. Every component that the
+algorithm checklist grades, such as the client update, the server aggregation, and the state kept across rounds, stays
+as generated. We run the adapted copy for its first rounds only to confirm that it trains and tune no value toward the
+accuracy of the reference code or of the paper. The final accuracy is the mean over the last 10 evaluations, the best
+accuracy is the highest evaluation, and the relative difference is 100 × |generated −reference|/reference on the final
+accuracy.
+G.2
+Non-IID Comparison
+This part lists the setting of the comparison in §6.3. Each algorithm runs with the values its paper reports, inside one
+shared training setup on Flower.
+Data and clients. CIFAR-10 has 50,000 training and 10,000 test images. We normalize each channel and use no
+augmentation. The training set is split over 100 clients by drawing, for every class, the shares of the clients from
+a Dirichlet distribution with α ∈{0.1, 0.5}, so client sizes differ, and every client holds at least 10 images. Each
+round 10 clients take part, and each implementation selects them in its own way: Flower’s FedAvg and the FedDyn
+implementation sample uniformly through Flower, the FedProx and FedNova implementations sample in proportion
+to client data size as in their papers, and implementations that take a participation list receive a uniform random list
+drawn from the seed.
+Model and local training. All algorithms train the CIFAR-10 CNN of Acar et al. (2021) and Gao et al. (2022): two
+5×5 convolutions with 64 channels, each followed by 2×2 max pooling, then fully connected layers of 384 and 192
+23
+
+
+Preprint
+Algorithm
+Client
+learning rate
+Algorithm values
+FedAvg
+0.1
+–
+FedProx
+0.1
+µ = 10−4
+SCAFFOLD
+0.1
+server learning rate 1, control variate option II
+FedDyn
+0.1
+α = 0.01
+FedOpt
+10−1.5
+FedAdam, server learning rate 10−3, τ = 10−3, β1 = 0.9, β2 = 0.99
+FedNova
+0.05
+vanilla local SGD
+MOON
+0.01
+µ = 5, temperature 0.5, momentum 0.9, weight decay 10−5
+FedExP
+0.01
+ϵ = 10−3, final model averages the last two iterates
+Table 16: Hyperparameters of the non-IID algorithms on Flower with CIFAR-10. Each algorithm uses
+the values of its paper, and FedProx and SCAFFOLD use the values of Acar et al. (2021) and Gao et al.
+(2022).
+units and a 10-way output, with no normalization layers. MOON adds its projection head with 256 outputs to the same
+CNN, since the head is part of the method. Every client runs 5 local epochs with batch size 50, so the number of local
+steps follows the client’s data size. Local training uses SGD with weight decay 10−3 and gradient-norm clipping at
+10, and the client learning rate decays by a factor of 0.998 per round, as in the code of Acar et al. (2021). MOON uses
+the momentum and weight decay of its paper.
+Rounds, seeds, and evaluation. Every run lasts 500 rounds, and the seed fixes the split, the participation, and the
+initial model. After every round the server evaluates the global model on the full test set, and the final accuracy is the
+mean over the last 10 rounds.
+Adaptation of the generated code. The generated implementations were produced for a small test setup. For this
+comparison we replace the data, the model, and the run settings, set the local training to the setup above, and set the
+hyperparameter values below. The algorithm-specific parts of the code stay as generated.
+Algorithm-specific hyperparameters.
+Each algorithm uses the values of its paper, listed in Table 16. FedProx and
+SCAFFOLD have no CIFAR-10 experiment in their papers, so they use the values under which Acar et al. (2021) and
+Gao et al. (2022) compare them.
+FedNova and MOON under the shared setting.
+FedNova scales each client’s update to the average number of
+local steps and was evaluated in its paper with 16 clients that all take part in every round, so with 10 of 100 clients of
+very different sizes in each round, the update of a small client can be scaled up many times, which likely makes the
+accuracy fluctuate. MOON pulls each local model away from the client’s previous local model with a weight tuned in
+its paper on 10 clients that all take part in every round, so under 10% participation the previous local model is about
+10 rounds old, which likely slows the start of training.
+H
+Example Implementations of Paper2Frame
+This section shows four implementations that Paper2Frame generates with GPT-5.6 Luna in the main results, sum-
+marized in Table 17. Listings 1 and 2 show two of the implementations that we compare with the reference code in
+Section 6.2. Listings 3 and 4 show the implementations of Paper2Frame with GPT-5.6 Luna that receive the lowest
+framework score and the lowest algorithm score. Each listing shows part of the generated code, with every shown line
+copied as generated and each removal of docstrings, logging, or unrelated lines marked by # .... The explanations
+below each listing follow the verdicts of FrameJudge, and line numbers refer to the listing.
+24
+
+
+Preprint
+# Paper and framework
+Algorithm
+accuracy
+Framework
+faithfulness
+Ref.
+diff.
+1 Ditto, Flower
+1.00
+0.94
+0.1%
+2 FedDyn, Flower
+1.00
+0.93
+0.1%
+3 FedPAQ, NVIDIA FLARE
+1.00
+0.71
+–
+4 FedCDA, Flower
+0.81
+0.87
+–
+Table 17: Scores of the four example implementations of Paper2Frame with
+GPT-5.6 Luna. The first column gives the listing number, and Ref. diff. is the
+relative difference in final accuracy from the reference code in Table 3.
+Listing 1: Ditto on Flower (algorithm 1.00, framework 0.94).
+1
+# components/ditto_client.py
+2
+class DittoClient(NumPyClient):
+3
+def _v(self):
+4
+rec = self.context.state.array_records.get("ditto_v")
+5
+if rec is None:
+6
+self.context.state.array_records["ditto_v"] = ArrayRecord(numpy_ndarrays=[a.copy() for a in
+self.initial])
+7
+return [a.copy() for a in self.initial]
+8
+return [a.copy() for a in rec.to_numpy_ndarrays()]
+9
+def fit(self, parameters, config):
+10
+anchor = [a.copy() for a in parameters]
+11
+v = self._v()
+12
+# ...
+13
+for _ in range(self.global_steps):
+14
+opt.zero_grad(); loss = loss_fn(self.model(self.x), self.y); loss.backward(); opt.step()
+15
+global_after = self.get(self.model)
+16
+self.set(self.model, v)
+17
+for _ in range(self.personal_steps):
+18
+# ...
+19
+with torch.no_grad():
+20
+for p, a in zip(self.model.parameters(), anchor):
+21
+p -= self.eta_l * (p.grad + self.lam * (p - torch.as_tensor(a, dtype=p.dtype)))
+22
+v_after = self.get(self.model)
+23
+self.context.state.array_records["ditto_v"] = ArrayRecord(numpy_ndarrays=v_after)
+24
+delta = [a - b for a, b in zip(global_after, anchor)]
+25
+# ...
+26
+return delta, int(self.x.shape[0]), {}
+27
+28
+# components/ditto_aggregator.py
+29
+class DittoAggregator(FedAvg):
+30
+def configure_fit(self, server_round, parameters, client_manager: ClientManager):
+31
+self.anchor = [a.copy() for a in parameters_to_ndarrays(parameters)]
+32
+out = super().configure_fit(server_round, parameters, client_manager)
+33
+# ...
+34
+def aggregate_fit(self, server_round: int, results: list[tuple[ClientProxy, FitRes]], failures):
+35
+# ...
+36
+deltas = [parameters_to_ndarrays(r.parameters) for _, r in results]
+37
+mean = [np.mean(np.stack([d[i] for d in deltas], axis=0), axis=0) for i in range(len(deltas[0]))
+]
+38
+updated = [a + d for a, d in zip(self.anchor, mean)]
+39
+# ...
+40
+return ndarrays_to_parameters(updated), {}
+Ditto trains a global model with FedAvg and, on each client, a personal model vk pulled toward the global model by a proximal
+term.
+• Client state. The personal model is stored in the per-client state of Flower, context.state (lines 3–8 and 23), so it
+stays on its own client and is never sent to the server.
+• Client update. Inside NumPyClient.fit, the client first runs the global update from the received model (lines 13–15),
+then updates vk with the gradient of its loss plus λ(vk −w) (lines 17–21), and returns only the change of the global
+model (lines 24 and 26).
+• Server.
+A
+subclass
+of
+the
+FedAvg
+strategy
+of
+Flower
+keeps
+the
+sampling
+of
+Flower
+through
+super().configure_fit (line 32) and adds the mean change to the global model (lines 36–38), and Flower’s
+simulation runner drives the rounds.
+• Deduction. The mean of the client changes is written by hand (line 37) although Flower provides an aggregation helper
+for it.
+25
+
+
+Preprint
+Listing 2: FedDyn on Flower (algorithm 1.00, framework 0.93).
+1
+# components/feddyn_client.py
+2
+class FedDynClient(NumPyClient):
+3
+def _state(self, received):
+4
+rec = self.context.state.config_records
+5
+if "theta" not in rec:
+6
+rec["theta"] = ConfigRecord({"arrays": [ndarray_to_bytes(a) for a in received]})
+7
+rec["memory"] = ConfigRecord({"arrays": [ndarray_to_bytes(np.zeros_like(a)) for a in
+received]})
+8
+return [bytes_to_ndarray(a) for a in rec["theta"]["arrays"]], [bytes_to_ndarray(a) for a in rec[
+"memory"]["arrays"]]
+9
+def fit(self, parameters, config):
+10
+received = [np.array(a, copy=True) for a in parameters]
+11
+old_theta, old_g = self._state(received)
+12
+# ...
+13
+for _ in range(self.local_steps):
+14
+opt.zero_grad()
+15
+loss = nn.CrossEntropyLoss()(self.model(self.x), self.y)
+16
+params = list(self.model.parameters())
+17
+linear = sum(torch.sum(g * p) for g, p in zip(g_tensors, params))
+18
+quadratic = sum(torch.sum((p-a)**2) for p, a in zip(params, anchor))
+19
+objective = loss - linear + (ALPHA / 2.0) * quadratic
+20
+objective.backward()
+21
+opt.step()
+22
+trained = self._get(self.model)
+23
+new_g = [g - ALPHA * (u - v) for g, u, v in zip(old_g, trained, received)]
+24
+self.context.state.config_records["theta"] = ConfigRecord({"arrays": [ndarray_to_bytes(a) for a
+in trained]})
+25
+self.context.state.config_records["memory"] = ConfigRecord({"arrays": [ndarray_to_bytes(a) for a
+in new_g]})
+26
+# ...
+27
+return trained, len(self.x), {}
+28
+29
+# components/feddyn_strategy.py
+30
+class FedDynStrategy(FedAvg):
+31
+def configure_fit(self, server_round, parameters, client_manager: ClientManager):
+32
+self.current = [np.array(a, copy=True) for a in parameters_to_ndarrays(parameters)]
+33
+sample_size, min_clients = self.num_fit_clients(client_manager.num_available())
+34
+clients = client_manager.sample(num_clients=sample_size, min_num_clients=min_clients)
+35
+return [(c, FitIns(parameters, {})) for c in clients]
+36
+def aggregate_fit(self, server_round, results, failures):
+37
+if not results:
+38
+return None, {}
+39
+# ...
+40
+updates = [parameters_to_ndarrays(fr.parameters) for _, fr in results]
+41
+if self.h is None:
+42
+self.h = [np.zeros_like(a) for a in prev]
+43
+for j in range(len(self.h)):
+44
+delta = sum((u[j] - prev[j] for u in updates), np.zeros_like(prev[j]))
+45
+self.h[j] = self.h[j] - (ALPHA / float(self.m)) * delta
+46
+mean = [sum((u[j] for u in updates), np.zeros_like(updates[0][j])) / len(updates) for j in range
+(len(prev))]
+47
+out = [mean[j] - self.h[j] / ALPHA for j in range(len(prev))]
+48
+# ...
+49
+return ndarrays_to_parameters(out), {"active": len(results)}
+FedDyn keeps state on both sides: each client keeps the gradient of its previous local objective, and the server keeps a correction h.
+• Client state. The local model and the gradient memory are stored in context.state (lines 3–8 and 24–25), so each
+client restores its own state at every round.
+• Client update. The local objective adds the linear term and the quadratic term of the paper to the loss (lines 17–19), and
+the gradient memory is updated after training (line 23).
+• Server. The correction h is an attribute of the strategy that is updated from the client models (lines 41–45), and the new
+global model is the mean of the client models minus h/α (lines 46–47).
+• Deduction. configure_fit is written again in full (lines 31–35) although calling the method of FedAvg would give
+the same sampling and messages.
+26
+
+
+Preprint
+Listing 3: FedPAQ on NVIDIA FLARE (algorithm 1.00, framework 0.71).
+1
+# components/custom_server.py
+2
+class CustomAggregator(ModelAggregator):
+3
+def __init__(self): super().__init__(); self.vals=[]
+4
+def reset_stats(self): self.vals=[]
+5
+def accept_model(self, model): self.vals.append(model.params)
+6
+def aggregate_model(self):
+7
+if not self.vals: return FLModel(params_type=ParamsType.FULL,params={})
+8
+out={k:sum(torch.as_tensor(v[k]) for v in self.vals)/len(self.vals) for k in self.vals[0]}
+9
+return FLModel(params_type=ParamsType.FULL,params={k:v.numpy() for k,v in out.items()})
+10
+11
+class CustomFedAvgController(FedAvg):
+12
+def __init__(self,*args,init_seed=42,participants_by_round=None,**kwargs):
+13
+super().__init__(*args,**kwargs); self.seed=init_seed; self._rng=random.Random(init_seed)
+14
+def load_model(self):
+15
+m=make_model(self.seed); return FLModel(params_type=ParamsType.FULL,params={k:v.detach().numpy()
+for k,v in m.state_dict().items()})
+16
+def sample_clients(self,num_clients=None):
+17
+names=[c.name for c in self.engine.get_clients()]; r=min(2,len(names)); selected=self._rng.
+sample(names,r)
+18
+return selected
+19
+def update_model(self, model, aggr_result):
+20
+for k in model.params: model.params[k] = model.params[k] + aggr_result.params[k]
+21
+return super().update_model(model, FLModel(params_type=ParamsType.FULL, params=model.params))
+22
+23
+# components/custom_client.py
+24
+class CustomTrainer(Executor):
+25
+def execute(self, task_name, shareable, fl_ctx, abort_signal):
+26
+# ... (local SGD steps)
+27
+q={}
+28
+for k,v in self.model.state_dict().items(): q[k]=self._quantize(v.detach()-base[k]).numpy()
+29
+# ...
+30
+return FLModelUtils.to_shareable(FLModel(params_type=ParamsType.FULL, params=q))
+FedPAQ quantizes the update of each client before upload and averages the quantized updates on the server. All 12 checklist items
+are correct, and the implementation loses points in framework faithfulness.
+• Correct placement. Quantization runs in the executor of the client (lines 27–28), which returns only the quantized update
+(line 30).
+• Deductions. The implementation writes again four features that NVIDIA FLARE already provides: the equal-weight
+mean of the updates (lines 6–9), the creation of the initial model (lines 14–15), the random sampling of clients (lines
+16–18), and the addition of the mean update to the global model (lines 19–21). It reuses two of the seven framework
+features that the rubric lists, which gives a framework score of 0.71.
+27
+
+
+Preprint
+Listing 4: FedCDA on Flower (algorithm 0.81, framework 0.87).
+1
+# components/fedcda_aggregator.py
+2
+class FedCDAAggregator(FedAvg):
+3
+def aggregate_fit(self, rnd, results, failures):
+4
+# ...
+5
+for c,r in results:
+6
+# ... (cache the uploaded model of each client)
+7
+q.append(arr); self.loss[(p,tuple(map(id,q[-1])))] = float(r.metrics.get(’fedcda_loss’,0.0))
+8
+# ...
+9
+if parts:
+10
+B=min(self.B,len(parts)); groups=[parts[i::B] for i in range(B)]
+11
+fixed=[p for p in range(self.N) if p not in parts]
+12
+for group in groups:
+13
+choices=[self.cache[p] for p in group]
+14
+best=None; bestval=None
+15
+for combo in itertools.product(*choices):
+16
+# ... (models kept fixed for the other clients)
+17
+vals=list(models.values()); mean=[sum(x[j] for x in vals)/len(vals) for j in range(
+len(vals[0]))]
+18
+value=sum(self._loss(p,a) + self.L/2*self._norm(a) for p,a in models.items())/len(
+vals)-self.L/2*self._norm(mean)
+19
+if bestval is None or value<bestval: bestval=value; best=combo
+20
+for p,a in zip(group,best): self.selected[p]=[x.copy() for x in a]
+21
+vals=[self.selected[p] for p in range(self.N)]
+22
+out=[sum(v[j] for v in vals)/self.N for j in range(len(vals[0]))]
+23
+# ...
+24
+return ndarrays_to_parameters(out), {}
+25
+def _norm(self,a): return float(sum(np.sum(x.astype(np.float64)**2) for x in a))
+26
+def _loss(self,p,a): return 0.0
+FedCDA caches recent models of each client on the server and, after a warmup phase with plain FedAvg, aggregates the cached
+models that minimize an objective made of a loss term and a divergence term. The placement is valid, since the cache and the
+selection live in the strategy on the server, but four checklist items of the algorithm are not fully correct.
+• Loss term. The clients upload their loss and the server stores it (line 7), but _loss returns 0 (line 26), so the objective in
+line 18 keeps only the divergence term.
+• Warmup. The selection runs from the first round (lines 9–20), and no branch performs the warmup phase with FedAvg.
+• Batches. The participants are split into batches by a fixed round-robin order (line 10), while the checklist asks for a
+random split.
+28
