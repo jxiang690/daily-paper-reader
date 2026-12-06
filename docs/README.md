@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-12-05</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-06</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
     <strong class="dpr-home-dashboard-count">共 3 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>1</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>2</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>0</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>3</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-05 01:51:52 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-06 00:57:53 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,9 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日精选3篇，精读1篇8.0分，速读2篇7.0/6.0分：聚焦AI科研软件验证、论文转代码、企业AI工具发现。最值得看的是8.0分的《Verification by design for AI-generated scientific software》受控实验，以及7.0分的《Paper2Frame》编码代理生成代码框架。普通读者可优先读精读篇，再看Paper2Frame，速读篇留作拓展。</p>
+<p>今日速读 3 篇、精读 0 篇，三篇均评 6.0 分，分别涉及计算机使用智能体加速、静态分析摘要修复和决策系统参考架构。</p>
+<p>最值得看两篇：一是用“不可逆性感知推测”配合混合接口来加速长程 Computer-Use Agent 的 HybridSpec-CUA，二是用带类型修复 IR 把“修什么”和“怎么修”分开的静态分析器摘要修复方法。</p>
+<p>建议普通读者先读前两篇的摘要与框架图，判断是否贴合自己的智能体或代码分析场景，再决定是否精读。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +80,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">1 篇</strong>
+    <strong class="dpr-home-dashboard-count">0 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Verification by design for AI-generated scientific software: a controlled experiment">Verification by design for AI-generated scientific software: a controlled experiment</span></li></ul>
+<p class="dpr-home-dashboard-empty">今日暂无推荐。</p>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>1</strong></span></div>
+
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +93,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">2 篇</strong>
+    <strong class="dpr-home-dashboard-count">3 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Paper2Frame: Framework-Conditioned Paper-to-Code Generation with Coding Agents">Paper2Frame: Framework-Conditioned Paper-to-Code Generation with Coding Agents</span></li><li><span class="dpr-home-dashboard-paper-title" title="Dependency-Complete Tool Discovery for Enterprise AI Agents">Dependency-Complete Tool Discovery for Enterprise AI Agents</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="HybridSpec-CUA: Accelerating Long-Horizon Computer-Use Agents with Hybrid Interfaces via Irreversibility-Aware Speculation">HybridSpec-CUA: Accelerating Long-Horizon Computer-Use Agents with Hybrid Interfaces via Irreversibility-Aware Speculation</span></li><li><span class="dpr-home-dashboard-paper-title" title="Separate What from How: Repairing Static Analyzer Summaries with a Typed Repair IR">Separate What from How: Repairing Static Analyzer Summaries with a Typed Repair IR</span></li><li><span class="dpr-home-dashboard-paper-title" title="Feasible by Construction, Wrong by Interpretation: A Reference Architecture for Operational Decision Systems with Learned Interpreters">Feasible by Construction, Wrong by Interpretation: A Reference Architecture for Operational Decision Systems with Learned Interpreters</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>2</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>3</strong></span></div>
 </section>
 </div>
 

@@ -1,0 +1,516 @@
+Title: Separate What from How: Repairing Static Analyzer Summaries with a Typed Repair IR
+
+URL Source: https://arxiv.org/pdf/2612.02995v1
+
+Published Time: Thu, 03 Dec 2026 01:50:33 GMT
+
+Number of Pages: 12
+
+Markdown Content:
+# Separate What from How: Repairing Static Analyzer Summaries with a Typed Repair IR 
+
+Jinbao Chen, Zixiang Zhou, Yu Zhang ∗
+
+University of Science and Technology of China zkd18cjb@mail.ustc.edu.cn, zkd25zzx@mail.ustc.edu.cn, yuzhang@ustc.edu.cn 
+
+Abstract —Static analyzers rely on API summaries to model library calls. Flawed summaries can cause false alarms or hide real bugs. Repairing them requires preserving dependencies among summary facts, which free-form LLM edits can violate. We present OpCraft, a system that uses counterexamples to validate repairs to static-analyzer API summaries. OpCraft expresses LLM-selected edits in Summary Repair IR (SRI), a typed intermediate representation that makes operator appli-cability, effects, dependencies, bindings, and ordering explicit. Deterministic backends translate SRI sequences into validation code and analyzer patches. OpCraft accepts a repair only when the generated code produces the expected analyzer behavior. We evaluate OpCraft on single-defect and multi-defect benchmarks for the Clang Static Analyzer (CSA). Across three LLMs, OpCraft repairs at least 96% of single-defect tasks at pass@1, compared with 30% to 37% for free-form repair. It also remains effective on multi-defect tasks. Ablations show that reliable repair requires typed applicability, effects, and dependency semantics beyond output schema checks. CSA C++ patch candidates gen-erated from accepted SRI sequences pass both per-task LLVM validation and the full CSA regression suite. 
+
+Index Terms —static analysis, API summaries, counterexample-validated repair, large language models, Clang Static Analyzer 
+
+I. I NTRODUCTION 
+
+Static analyzers automatically detect potential bugs in source code without executing it, making them widely used in continuous integration and code review [1]–[3]. To reason about library calls whose implementations are unavailable or too costly to analyze directly, many analyzers rely on summary models: path-sensitive analyzers such as Clang Static Analyzer (CSA) and Infer use API summaries, CodeQL uses reusable library and data-flow models, and Cppcheck uses library con-figuration facts [4]–[7]. These summaries compactly describe how a call affects parameters, return values, global state, and resources, encoding facts such as “this argument must be non-null” or “failure returns -1 and sets errno ” inside checker implementations. For example, overly restrictive models of standard memory allocation APIs may produce false positives on safe code, while missing error-handling paths for resource acquisition APIs may hide critical bugs and produce false negatives [8], [9]. Consequently, these summaries represent a significant manual maintenance burden. Developers must handcraft and continually update thousands of lines of speci-fication code and regression tests to keep pace with evolving libraries. In CSA, for example, standard-library summaries 
+
+> ∗Corresponding author.
+
+alone span more than 3,000 lines of C++ definitions and are validated by an extensive regression test suite [4], [10]. To alleviate this manual burden, prior research has exten-sively explored automated summary generation, inferring API specifications from source code, documentation, or execution traces [11]–[18]. However, maintaining mature analyzers often requires repairing existing summaries rather than regenerating them from scratch. A full replacement may discard correct facts accumulated through years of development and testing, while also introducing new inconsistencies. Recent LLM-based work targets static-analysis objects such as Semgrep rules [19], synthesized checkers [20], CodeQL specifica-tions [21], and static analysis alerts [22]. These systems refine rules, synthesize checkers, infer specifications, or repair individual alerts, but they do not directly repair the semantic summary models used by path-sensitive analyzers to reason about library behavior. A natural alternative is to ask an LLM to edit the sum-mary implementation directly. However, summary repair is not ordinary code generation. A correct patch must preserve consistency among interacting facts in a typed summary representation, often while choosing among several plausible edits for the same observed failure. Without repair-specific constraints, free-form LLM edits may produce syntactically valid changes that omit required facts, leave contradictory clauses, or apply the wrong semantic action. In real analyzer maintenance, developers do not repair sum-maries in a vacuum. They typically start from a mostly correct summary and a concrete counterexample, such as a false positive or false negative, that points to an affected API and suggests a likely summary-defect family. This context turns the task from open-ended code generation into a targeted repair problem: the system must choose the correct semantic edit, encode it in the analyzer’s summary language, and validate the fix against both the counterexample and existing regressions. Similar to Automated Program Repair (APR), where fault localization narrows the repair context [23], [24], the central challenge is to produce a valid summary repair within this constrained context. To our knowledge, no existing system achieves such counterexample-validated, regression-preserving repair for mature analyzer summaries. To bridge this gap, we present OpCraft, a repair system for API-summary maintenance. The key design principle is to separate what to repair from how to realize the repair: the LLM selects semantic repairs as a typed SRI sequence over arXiv:2612.02995v1 [cs.SE] 2 Dec 2026 summary atoms, while deterministic backends translate it into C model functions for validation and then CSA C++ patches. This design follows from three structural properties of summary repair. First, summary facts interact with one another and require dependency-aware representation. Second, typed summary languages require precise code generation rather than free-form edits. Third, the same observed failure may admit multiple plausible repair operators, so each operator must make its applicability, effects, and semantic polarity explicit. Accordingly, OpCraft builds a dependency graph over typed semantic facts, maps repair decisions to SRI, generates C model functions for fast validation, and accepts repairs only when validation confirms the expected analyzer behavior. For validated repairs, OpCraft emits CSA C++ patches. Together, these choices turn summary repair into a con-strained, checkable repair workflow. This paper makes the following contributions:  
+
+> •
+
+We formulate counterexample-validated API-summary repair as a constrained repair problem over typed seman-tic facts. We construct a benchmark from real historical LLVM/CSA summary changes and controlled reverse mutations of CSA summary templates, covering single-defect tasks and multi-defect stress tests.  
+
+> •
+
+We introduce OpCraft, an LLM-assisted repair system that separates semantic repair selection from code gener-ation. OpCraft uses Summary Repair IR (SRI), a typed intermediate representation for API-summary repair that represents repairs as ordered operator statements over summary atoms. A deterministic code generator then translates accepted SRI repairs into C model functions for fast validation and, after validation, CSA C++ patches.  
+
+> •
+
+We evaluate OpCraft against free-form code repair and progressively constrained baselines. Across three LLMs, OpCraft succeeds on at least 96% of single-defect repair tasks at pass@1, versus 30%–37% for free-form repair, a 2.6–3.3× higher repair success rate. We also show that the generated CSA C++ patches pass both task-specific validation and the full LLVM/CSA regression suite. The remainder of the paper is organized as follows: Sec-tion II introduces API summaries and motivating examples. Section III presents OpCraft’s full workflow. Section IV re-ports the evaluation. Sections V–VII discuss related work, threats to validity and scope, and conclude. II. B ACKGROUND AND MOTIVATING EXAMPLES 
+
+A. API Summaries in Static Analyzers 
+
+Static analyzers use summaries to represent library calls whose implementations are unavailable or too costly to analyze directly. At a call site, a summary acts as a compact substitute for the library implementation: it constrains arguments, splits execution into return cases, and updates abstract state such as errno , aliases, or resources. Summary accuracy therefore directly affects both precision and recall. For example, Infer uses procedure summaries, CodeQL packages reusable library and data-flow models, and Cppcheck exposes library summary configurations [5]–[7]. In CSA, a widely used path-sensitive analyzer based on symbolic execution, checker summaries model standard-library functions [4], [25]. For example, in the CSA standard-library summary implementation, summaries encode API behavior through Cases , which describe path-specific return and errno behavior, and ArgConstraints , which encode preconditions like non-nullness [10]. Summary layers are maintenance-heavy: in CSA, standard-library summaries occupy over 3,000 lines of C++ definitions whose correctness is validated against an extensive suite of regression tests [4], [10]. A single API may require interacting facts: argument nullness, return-value ranges, errno state, and aliases. We call each typed summary fact a summary atom : a single analyzer-level fact about one API behavior dimension, such as argument nullness, a return-value case, an errno effect, or an aliasing relation. Atoms are the units that summary repair must preserve, add, remove, or rewrite. If one atom is wrong, the analyzer takes the wrong path. Worse, the same symptom can require different summary-level edits: a missing errno warning may require adding a failure case, strengthening an existing case, or fixing a success return value. It is well documented that these summaries are error-prone [26], [27]. 
+
+B. Motivating Examples: Over/Under-Constrained Summaries 
+
+We use two examples from real LLVM/CSA issues to illustrate why summary repair is a semantic repair task. 
+
+1) False positive: over-constrained getcwd : CSA his-torically encoded getcwd with an unconditional non-null constraint on its buffer argument. That constraint is correct for the ordinary mode, where the caller supplies a buffer, but it is too strong for the allocation mode, where real implementations accept a null buffer and let getcwd allocate storage [8], [28]:              
+
+> char *cwd =getcwd(NULL, 0); /* valid allocation idiom */
+> if (cwd) {printf("%s\n", cwd); free(cwd); }
+
+Because the summary says buf must be non-null on every call, CSA reports a null-argument warning on this accepted idiom. The defect is a false positive: the analyzer rejects valid client code because the summary is too strong. The repair is not “delete a line.” The analyzer still needs to model caller-provided buffers, but that behavior must become case-local rather than a global precondition. The following patch presents the repair at the level of summary atoms, abstracting away CSA-specific builder syntax:                  
+
+> @@ Defective summary ArgConstraint (NotNull (ArgNo (0)))
+> // over-constrained
+> @@ Repaired summary
+> .Case ({ NotNull (ArgNo (0)), RetEquals (ArgNo (0)), ...})
+> // caller-provided buffer success
+> .Case ({ IsNull (ArgNo (0)), NonZero (ArgNo (1)),
+> IsNonNull (Ret ), ...})
+> // allocation-mode success
+> .Case ({ IsNull (ArgNo (0)), NonZero (ArgNo (1)), IsNull (Ret ), ...})
+> // allocation-mode failure
+
+A local deletion cannot express this change: the uncon-ditional non-null atom must be moved into the caller-buffer cases, while the null-buffer allocation mode is guarded by the nonzero size argument and needs its own success and failure cases. This example exposes the multi-atom composition prob-lem: the repair must update several dependent facts together. 
+
+2) False negative: under-specified errno behavior: A weak summary can also hide client-side misuse. For opendir ,the return value determines whether errno is meaning-ful: success returns a non-null DIR * and does not jus-tify reading errno , while failure returns NULL and sets 
+
+errno [29]. Code that interprets errno before checking whether opendir returned NULL should therefore be flagged, because it may be reading stale state from a successful call:             
+
+> DIR *d =opendir(path);
+> if (errno != 0) /* missing: check d== NULL first */
+> report_error(errno);
+
+With a correct summary, CSA can analyze the two paths separately: on the success path, errno is not checkable; on the failure path, errno is set. Without that split, the checker lacks the path condition needed to recognize the unchecked read, so the buggy client code passes silently. The defect is a false negative because the summary is too weak. The repair must create the missing failure-return case and then attach the errno effect to that case (LLVM PR #78079 [9]). This example exposes operator ambiguity: the same missing-errno symptom requires different edits depend-ing on whether the failure case already exists. 
+
+3) Lessons from the examples: Together, these examples show that counterexamples identify affected API behavior, but repairs must be expressed over typed summary facts. For 
+
+getcwd , a global non-null precondition must become case-local behavior tied to caller-buffer and allocation modes. For 
+
+opendir , a missing failure path must be introduced before the errno effect is meaningful. Thus, summary repair requires more than editing code text: it must identify the affected fact, its dependencies, the polarity of the edit, and the template needed to realize the change. 
+
+C. The Challenges of Summary Repair 
+
+These requirements motivate an intermediate representation (IR) that separates what to repair from how to realize the repair. The IR captures the semantic decision: which sum-mary facts should change, how they depend on other facts, and whether the edit adds, removes, or rewrites behavior. Deterministic backends can then render these semantic edits in the analyzer’s summary language, while validation probes check whether the generated code produces the expected ana-lyzer behavior. Without this separation, a repair attempt must combine semantic disambiguation, low-level code editing, and behavioral validation, making it easy to produce syntactically valid but semantically incomplete patches. Such an IR therefore needs three properties:  
+
+> •
+
+Multi-atom composition. A single repair may touch multiple interdependent atoms, such as parameter con-straints, return ranges, errno state, and alias facts, that must remain mutually consistent. Adding a failure case without updating the return constraint, or removing a pre-condition without adjusting related effects, can produce a syntactically valid but semantically broken summary. The IR therefore needs a dependency-aware atom graph.  
+
+> •
+
+Structured representation. Summaries are typed repre-sentations, such as records, case tables, and constraint sets, where field-level edits must be precise. Free-form text editing may omit required fields, fail to remove con-tradictory old clauses, or introduce syntactic noise. The IR therefore needs to represent edits as typed, field-level operations with explicit operands, enabling deterministic backends to render them in analyzer-specific syntax.  
+
+> •
+
+Operator ambiguity. Within the same defect family, multiple plausible repair operators may exist, and the cor-rect choice depends on subtle semantic distinctions. For example, a non-null parameter defect may require adding, removing, or conditionalizing a constraint, depending on whether the constraint is missing, spurious, or context-dependent. The IR therefore needs typed operators whose applicability, effects, and semantic polarity are explicit. These properties also explain why free-form LLM repair is unreliable for summary maintenance. An LLM may identify the right intent but still update only part of the required facts, leave contradictory old clauses, or choose a plausible but wrong edit. The opendir case makes this risk concrete: an LLM may recognize that errno matters on error paths, but still attach an errno effect without first creating the failure-return case that makes the effect meaningful. They motivate a repair system in which the LLM is responsible for semantic repair selection, the IR records that decision in a typed and checkable form, deterministic backends realize the repair, and validation probes accept only generated code with the expected analyzer behavior. Section III presents OpCraft, which instantiates this design as SRI, a typed IR for LLM-assisted repair and deterministic code generation. III. M ETHOD 
+
+A. Problem and Overview 
+
+Section II used the opendir false negative to illustrate how summary repair arises in analyzer maintenance. In general, maintenance starts from a concrete counterexample, such as a false positive, missed warning, or regression-test failure: it identifies the affected API and observed analyzer behavior, but not the ordered summary edit. For opendir , adding an errno atom in isolation is not enough: the repaired summary must first introduce a failure-return atom and then attach the errno atom to that failure path. OpCraft therefore starts from a function-level repair task rather than a C++ patch request. The task connects a defective summary, probes that describe observable analyzer behavior, and a diagnosed defect family. For a target function f , let P (f ) denote the probe set for the repair task and F the set of defect-family labels. One probe, pb(f ) ∈ P (f ), exposes the defect; visible regression probes Pr (f ) ⊆ P (f ) preserve existing behavior; hidden probes Ph(f ) ⊆ P (f ) are used only in evaluation. In the 
+
+opendir task, f = opendir , pb(f ) is the client pattern that reads errno before checking whether the return value INPUT                       
+
+> Defective Summary 𝑺 𝒅 (𝒇)
+> opendir - failure-return - errno-effect
+> Operator Catalog 𝑶
+> add_failure_return add_errno_nonzero_eff replace_nonnull_cond …
+> Validation Probes
+> 𝑝 𝑏 (𝑓) : errno≠0 → TRUE
+> analyzer: UNKNOWN ✗
+> 𝑃 𝑟 (𝑓) : unchanged ✓…
+> Step 1: Atomize
+> opendir
+> fail-ret
+> 𝐴(𝑆 𝑑 (𝑓)) : atom graph
+> errno≠0
+> dep.
+> Step 2: Emit SRI Sequence
+> - operator: add_failure_return bind: return_cases
+> params: condition: ret == NULL
+> - operator: add_errno_nonzero_effect bind: failure_case params: errno_value: nonzero
+> LLM selects what to repair
+> through typed SRI
+> 𝑅 : typed SRI sequence
+> Step 3: Codegen
+> 𝑺 𝒅 (𝒇)
+> 𝑶
+> 𝑅 = [ 𝑟 1,𝑟 2, ...]
+> Model templates
+> 𝑟 1→if(ret==NULL)
+> 𝑟 2→errno=nonzero
+> CSA templates
+> 𝑟 1→.Case(Null)
+> 𝑟 2→ErrnoNEZero
+> 𝑴′ : C model
+> fast validate
+> Step 4
+> Validate 𝑀′
+> 𝑝 𝑏 (𝑓) fixed
+> 𝑃 𝑟 (𝑓) preserved
+> 𝑪′ : CSA
+> real patch
+> 𝑴′
+> failure feedback
+> 𝒑 𝒃 (𝒇), 𝑷 𝒓 (𝒇)
+> after pass OUTPUT
+> CSA patch 𝑪′
+> - Summary(NoEvalCall) -.ArgConstraint(NotNull(ArgNo(0))) + Summary(NoEvalCall) +.Case(NotNull(Ret), ...) +.Case(IsNull(Ret), ...) +.ArgConstraint(NotNull(ArgNo(0)))
+> Repair Task 𝒇 = opendir
+> …
+
+Fig. 1. Overview of OpCraft. Step 2 emits R, the SRI sequence: an ordered serialization of typed operator statements over the atom graph. Atomization, SRI well-typedness checks, deterministic code generation, and validation are system controlled. Step 3 translates the accepted SRI into a C model function 
+
+M ′ for fast probe validation and, after validation, into a CSA patch C′.
+
+is NULL . The summary Sd(f ) is defective because its atom graph lacks the failure-return atom needed before the errno atom can attach. The family label ϕ(f ) ∈ F records that this task belongs to the errno-condition defect family. 
+
+Definition 1 (Defective summary). A repair task is centered on a target function f . We use function-indexed notation for the task context: Sd(f ) is the defective summary, pb(f )
+
+is the probe that exposes the defect, Pr (f ) is the set of visible regression probes, and ϕ(f ) ∈ F is the diagnosed defect family. A summary Sd(f ) is defective if one or more of its typed semantic atoms cause the summary to disagree with the expected analyzer outcome on pb(f ). The diagnosis label ϕ(f ) identifies the semantic category of the defect, such as a nullness, return-value, or errno-condition family. Since multiple repair operators may be applicable within the same family, OpCraft must choose the concrete operators, atom/site bindings, parameters, and ordering needed to add, remove, or refine semantic atoms. When f is clear from the context, we omit the argument (f ) and write Sd, pb, Pr , and ϕ.
+
+Definition 2 (Validation probe). A validation probe is a small program with an expected analyzer outcome. For a task on function f , the validation-probe set P (f ) contains a defect-revealing probe pb(f ), visible regression probes Pr (f ), and hidden probes Ph(f ). The defect probe exposes the summary defect, visible regression probes must preserve their expected outcomes, and hidden probes are held out from prompts and used only in evaluation. With this task context, OpCraft asks the LLM to produce a typed Summary Repair IR (SRI) sequence over summary atoms rather than analyzer code. The system checks the sequence, generates a C model function for fast probe val-idation, and accepts the repair only if the defect probe and visible regressions match their expected analyzer outcomes. For accepted repairs covered by CSA templates, OpCraft then materializes a CSA C++ patch candidate. OpCraft uses the family label and counterexample to produce and validate a typed repair decision: it must identify which repair operators, atom/site bindings, parameters, and ordering realize the fix. The same family often contains several plausible edits: a missing errno effect may require first creating a failure-return case, while a wrong non-null constraint may require removal, addition, or conditionalization. Figure 1 summarizes the four-stage workflow. First, OpCraft converts the defective summary into a dependency graph of summary atoms. Second, the LLM produces a YAML serialization of an SRI sequence using the operator catalog. The system parses and checks that SRI before code generation. Third, deterministic code generation emits a C model function 
+
+M ′ for fast validation. Fourth, Validate accepts the repair only when analyzing M ′ makes the defect probe and all visible regression probes match their expected outcomes. The same accepted SRI sequence is then materialized as a CSA C++ patch C′ after validation. If validation fails, the concrete probe feedback is appended to the next repair attempt. 
+
+B. Summary Atom Representation 
+
+The atom graph is the bridge between analyzer-specific summary syntax and analyzer-independent repair decisions. It records the semantic facts that matter for repair while hiding incidental builder syntax. This abstraction enables the LLM to reason over FAILURE -RETURN , ERRNO -NONZERO ,and NONNULL -PARAM facts instead of brittle C++ builder expressions. In the opendir example, FAILURE -RETURN and 
+
+ERRNO -NONZERO are two atom kinds in the kind universe K.
+
+Definition 3 (Summary atom graph). A summary S is represented as an atom graph A(S) = ( V, E ). Each atom 
+
+a ∈ V is a typed semantic fact 
+
+⟨kind , function , parameters ⟩
+
+where kind ∈ K ranges over types such as NONNULL -PARAM ,
+
+ERRNO -NONZERO , and RETURN -VALUE -CONDITION . Each edge e ∈ E records a dependency : one atom requires another to be meaningful. For example, an ERRNO -NONZERO atom attached to a failure case depends on a RETURN -VALUE -
+
+CONDITION atom that distinguishes that failure path. These dependency edges are what make repair a composed edit rather than a set of independent patches: adding an errno effect Defective        
+
+> opendir failure return errno nonzero repair
+> Repaired
+> opendir ret =NULL errno ̸=0
+> Fig. 2. Atom-graph view of the running opendir example. Dashed nodes are missing in the defective summary; bold nodes are added by repair. Repair creates the failure-return atom first, then attaches the errno atom.
+
+without first creating the failure path it attaches to produces a syntactically valid but semantically empty summary. For opendir , the defective summary lacks both a failure-return atom and the errno atom that attaches to that failure path. Figure 2 shows the graph-level change. The key point is that the errno effect is not independent: it is meaningful only after a failure case exists. This dependency directly determines the required operator ordering: ADD -FAILURE -RETURN must precede ADD -ERRNO -NONZERO -EFFECT because the errno atom depends on the failure case. In the CSA instantiation, atomization strips away builder syntax and records the semantic constraint:     
+
+> -ArgConstraint(NotNull(ArgNo(0))) +<nonnull_param, getcwd, arg=0>
+
+C. Summary Repair IR (SRI) 
+
+Definition 4 (Repair operator). Let N be operator names, 
+
+R binding roles, T parameter types, V typed parameter values, and L summary sites. An operator o ∈ O is a typed transformation 
+
+o = ⟨name , roles , paramTypes , applicability , effect ⟩.
+
+Here, name ∈ N , roles ⊆ R specifies the atom or summary-site bindings required by the operator, paramTypes maps parameter names to types in T , applicability is a predicate over the current atom graph, bindings, and parameters, and 
+
+effect returns the updated atom graph. 
+
+Definition 5 (Summary Repair IR). Given an initial atom graph A(0) = A(Sd(f )) and an operator catalog O, an SRI sequence is an ordered sequence 
+
+R = [ r1, . . . , r k],
+
+where each statement is 
+
+ri = ⟨oi, β i, θ i⟩, oi ∈ O. 
+
+For the current graph A(i−1) = ( V (i−1) , E (i−1) ), the binding map βi : roles (oi) → V (i−1) ∪L maps operator roles to atoms or summary sites, and θi assigns each declared parameter a value in V with the declared type. A statement is well typed when the operator exists in O, all required bindings and parameters are present with the declared types, and 
+
+applicability oi (A(i−1) , β i, θ i)
+
+holds. Applying the statement yields 
+
+A(i) = effect oi (A(i−1) , β i, θ i).
+
+Algorithm 1 Counterexample-validated summary repair 
+
+Require: task (f, S d(f ), p b(f ), P r (f ), ϕ (f )) , operator cata-log O 
+
+> 1:
+
+A ← Atomize (Sd(f ))  
+
+> 2:
+
+fb ← ∅  
+
+> 3:
+
+for i = 1 to K do  
+
+> 4:
+
+R ← SelectIR (A, O, ϕ (f ), fb ) 
+
+> 5:
+
+if WellTyped (R, A, O ) then  
+
+> 6:
+
+M ′ ← GenerateModelFunction (Sd(f ), R ) 
+
+> 7:
+
+if Validate (M ′, p b(f ), P r (f )) then  
+
+> 8:
+
+C′ ← GenerateCSAPatch (Sd(f ), R ) if a CSA patch template applies; otherwise ⊥ 
+
+> 9:
+
+return (M ′, C ′) 
+
+> 10:
+
+end if  
+
+> 11:
+
+fb ← ValidationFailure (M ′, p b(f ), P r (f ))  
+
+> 12:
+
+else  
+
+> 13:
+
+fb ← TypeError (R) 
+
+> 14:
+
+end if  
+
+> 15:
+
+end for  
+
+> 16:
+
+return failure The SRI sequence is well typed when every statement is well typed in sequence. The summary-level repair denoted by R is 
+
+SR = Apply (Sd(f ), R ).
+
+SRI defines the repair decision that the LLM may express; analyzer behavior is checked by translating SRI into generated code and validating that code on probes. 
+
+Definition 6 (Counterexample-validated summary repair). 
+
+Given a current task (f, S d(f ), p b(f ), P r (f ), ϕ (f )) and an operator catalog O, OpCraft constructs a well-typed SRI sequence R = [r1, . . . , r k] denoting a summary-level re-pair SR = Apply (Sd(f ), R ). The sequence R is trans-lated deterministically into a validation model function 
+
+M ′ = GenerateModelFunction (Sd(f ), R ) and is ac-cepted when: 1) Defect fix: the analyzer output on pb(f ) matches the expected fixed probe outcome, and 2) Regression preservation: all probes in Pr (f ) preserve their expected analyzer outcomes. For supported CSA summary templates, the same accepted sequence R is translated into a patch candidate C′ =
+
+GenerateCSAPatch (Sd(f ), R ).
+
+D. Repair Operator Catalog 
+
+The operator catalog defines the instruction set of SRI. Each operator is an add, remove, replace, or refine action over sum-mary atoms, with explicit roles, parameter types, applicability conditions over the current atom graph, and atom-level effects. In the CSA instantiation, these actions cover the summary-behavior dimensions that CSA summaries encode: nullness, return cases, errno effects, branches, resources, buffers, stream state, and precision-preserving edits [10]. Table I lists the 26 operators used in our CSA instantiation. The grouping makes explicit the semantic distinctions needed when the same observed failure admits several valid-looking edits, such as adding a failure return, adding a success return, or conditionalizing an existing non-null constraint. In the running example, opendir needs a failure-return condition before the errno effect can attach; in general, the right operator combination depends on both the diagnosed family ϕ and the existing atom context. 
+
+E. SRI Serialization for the LLM 
+
+SRI is serialized for the LLM as short YAML. YAML is the concrete syntax; the accepted object is the SRI sequence defined above. The LLM receives the atomized summary, the defect-family label ϕ, available operator descriptions, and any validation feedback from earlier attempts. The system parses the YAML into SRI statements, checks operator names, bindings, parameter types, and applicability, and only then invokes code generation. We write operator names with hy-phens in prose and tables, and serialize the same names with underscores in YAML. For example, ADD -ERRNO -NONZERO -
+
+EFFECT is serialized as add_errno_nonzero_effect .For opendir , the missing failure path and missing errno atom require two ordered SRI statements:             
+
+> -operator :add_failure_return
+> bind :
+> function :opendir_model
+> site :return_cases
+> params :
+> condition :ret == NULL
+> -operator :add_errno_nonzero_effect
+> bind :
+> function :opendir_model
+> case :failure
+> params :
+> errno_value :nonzero
+
+The first statement binds ADD -FAILURE -RETURN to the return-case site of opendir ; the second binds ADD -ERRNO -
+
+NONZERO -EFFECT to the failure case introduced by the first statement. The sequence is well typed only in this order because the errno statement’s precondition requires a failure case in the current atom graph. YAML is chosen for the LLM-facing syntax for three reasons. First, it is directly parseable into SRI statements, so unknown operators, missing bindings, and mistyped param-eters are rejected before code generation. Second, it forces the LLM to commit to concrete operator identities, bindings, parameters, and ordering rather than hedging in prose. Third, the parsed SRI serves as an audit trail: each accepted repair records exactly which operators were selected and in what order, making the repair decision inspectable by maintainers. 
+
+F. Deterministic SRI-to-Code Translation 
+
+The code-generation principle is one SRI sequence, two generated code forms. From the same well-typed SRI se-quence, OpCraft emits a C model function for fast validation and, for supported CSA summary templates, a CSA C++ patch candidate for source-level validation. 
+
+TABLE I OPERATOR CATALOG USED BY SRI FOR CSA INSTANTIATION (26 O PS ), 
+
+> GROUPED BY SEMANTIC DIMENSIONS EXPOSED BY THE ATOM GRAPH
+
+.                          
+
+> Operator Semantic effect
+> Nullness
+> REMOVE -NONNULL Remove/localize over-broad global non-null con-straint
+> ADD -NONNULL Add non-null parameter constraint
+> REPLACE -NONNULL -COND Replace unconditional non-null with conditional
+> Return
+> ADD -FAILURE -RETURN Add failure return-value condition
+> ADD -SUCCESS -RETURN Add success return-value condition
+> FIX -SUCCESS -RETURN Fix incorrect success return condition
+> WIDEN -RETURN Widen return-value range
+> ADD -RET -VAL -BRANCH Add branch on return value
+> ADD -NULL -RET -BRANCH Add null-return branch
+> ADD -RETURN -COND Add general return condition
+> ADD -FAILURE -RET -VAL Add failure-case return value
+> ADD -SUCCESS -RET -VAL Add success-case return value
+> Errno
+> ADD -ERRNO -NONZERO -
+> EFFECT
+> Attach errno-nonzero to failure case
+> Branch
+> REMOVE -FAILURE -CASE Remove failure Case block
+> KEEP -FAILURE -CASE Keep failure Case, remove others
+> REMOVE -SUCCESS -CASE Remove success Case block
+> REPLACE -FAILURE -SET Replace failure case set
+> Resource
+> ADD -FRESH -RESOURCE Model fresh resource allocation
+> ADD -OUTPUT -ALLOC Model output-buffer allocation
+> ADD -REALLOC Model reallocation semantics
+> ADD -NON -ALIAS Add non-aliasing constraint
+> Buffer
+> REPLACE -INVALID -RANGE Adjust buffer invalidation range
+> Stream
+> ADD -STREAM -PRE Add stream precondition
+> ADD -STREAM -TRANS Add stream state transition
+> REMOVE -STREAM -EFFECT Remove stream side effect
+> Precision
+> PRESERVE -UNWRITTEN Preserve unaffected summary-atom semantics
+
+The first output is a C model function. Model functions emulate summary behavior with ordinary C constructs: non-null attributes, branches for success/failure cases, assignments to errno , and symbolic relations that CSA can reason about through standard constraint reasoning [25]. This backend keeps the repair loop cheap because each candidate is checked by running clang --analyze on a small probe, taking seconds rather than the minutes needed to rebuild patched CSA source. The second output is a CSA C++ patch candidate. In the CSA standard-library summary implementation, summary definitions follow regular builder patterns, enabling determin-istic edit templates [10]. Representative SRI-to-CSA code-generation templates include:               
+
+> @@ replace-nonnull-cond
+> -ArgConstraint(NotNull(ArgNo(N))) +ArgConstraint(NotNullBuffer(ArgNo(N), ArgNo(M)))
+> @@ add-failure-return +add-errno-nonzero-effect
+> +.Case(IsNull(Ret), ErrnoNEZeroIrrelevant, ...)
+> @@ add-return-cond
+> +.Case(ComparisonConstraint(ArgNo(N), Ret, ...), ...)
+
+For opendir , the same accepted SRI creates a model function that returns NULL on failure and sets errno, and a CSA patch candidate that inserts the corresponding failure 
+
+Case .The two codegen backends consume the same SRI but dispatch it to different template families, differing in target language and validation cost. The model-function backend emits portable C that any clang --analyze invocation can check, making it suitable for rapid iteration [4]. The CSA-patch backend emits C++ builder expressions that match the internal API of the CSA standard-library summary imple-mentation, requiring a full LLVM rebuild and regression-suite run to validate but producing a concrete patch for maintainer review. Because both backends consume the same SRI, the CSA patch is generated from the same atom-level repair decision validated by the model-function backend. Patch-level validation is performed outside the repair loop, keeping each iteration at seconds-scale cost. 
+
+G. Validation and Iterative Refinement 
+
+Validation reruns the analyzer on three probe types. Defect probes check that the analyzer reaches the expected fixed analyzer outcome, e.g., on the modeled failure branch of 
+
+opendir , clang_analyzer_eval(errno != 0) pro-duces TRUE. Regression probes check that previously ex-pected outcomes are preserved. Hidden probes are held out from prompts and used only for evaluation. Validation accepts an SRI sequence R only when 
+
+Validate (M ′, p b(f ), P r (f )) = true ,
+
+where M ′ = GenerateModelFunction (Sd(f ), R ). This predicate establishes probe-level conformance over the visible probes: it compares the analyzer outcomes observed on M ′
+
+with the expected outcomes recorded for pb(f ) and Pr (f ).A repair passes only if the defect probe matches the expected fixed analyzer outcome and all visible regression probes preserve their expected outcomes, following regression-preserving test methodology [30]. When validation fails, OpCraft summarizes the failed probe, expected and actual analyzer output, and any SRI typing or code-generation diag-nostics, then asks the LLM to revise its SRI serialization. The feedback is structured: it names which probe failed, what the analyzer produced instead of the expected output, and which typing or codegen step failed. This structured feedback avoids the ambiguity of free-text error messages and gives the LLM a concrete signal about what to change. In the running example, if ADD -ERRNO -NONZERO -EFFECT 
+
+appears before the failure-return statement, the SRI se-quence is rejected as ill typed because the required fail-ure case is absent. If the failure-return statement is omit-ted entirely, the generated model function has no failure branch carrying the errno effect, and validation reports that clang_analyzer_eval(errno != 0) remains UN-KNOWN. This feedback is passed to the next repair attempt, which can then add the missing failure-return operator before attaching the errno effect. The iteration limit K is set to 5, and each iteration uses model-function validation rather than rebuilding patched CSA source. IV. E VALUATION 
+
+We evaluate three research questions and one stress test:  
+
+> •
+
+RQ1: Repair effectiveness and robustness. Does LLM repair through SRI with deterministic code generation outperform free-form LLM code repair, and do accepted repairs pass held-out probe variants within the observed defect taxonomy?  
+
+> •
+
+RQ2: SRI typed interface. How much does the full SRI typed interface contribute beyond deterministic codegen with a checked repair vocabulary and parameter schema?  
+
+> •
+
+RQ3: CSA patch and full regression-suite validation. 
+
+Do accepted SRI sequences produce CSA patch candi-dates that pass source-level LLVM validation and the full CSA regression suite?  
+
+> •
+
+Stress test: Multi-defect composition. Does repair through SRI compose across same-function defect com-binations at the probe-validated model-function level? 
+
+Validation layers: RQ1–RQ2 use the model-function backend: OpCraft translates each selected SRI sequence into a C model function and checks it with CSA-style probes. RQ3 uses the CSA-patch backend: the same accepted SRI sequence is translated into a real CSA C++ patch candidate, applied to an isolated LLVM 22.x validation checkout for that task, and checked with task-specific analyzer validation plus the full CSA check-clang-analysis regression suite [4]. 
+
+A. Benchmark and Setup 
+
+Each single-defect benchmark task contains a defective CSA summary-template instance, a diagnosed defect family, a target atom-level repair, visible validation probes, hidden semantic-variant probes, and a C model function for fast validation. We constructed the single-defect benchmark from two sources. First, we mined real LLVM/CSA issue–pull-request histories for changes to CSA summary atoms. We queried the LLVM GitHub issue and pull-request API with CSA- and summary-related keywords and labels [31], then manually inspected candidate discussions, diffs, and regression tests. We retained changes whose patches modified summary atoms, such as argument constraints, return cases, errno ef-fects, resource facts, aliasing facts, or buffer facts; used the pre-fix summary as the defective instance; and used the human summary change to label the target atom-level repair. Second, we built reverse-mutated tasks from correct CSA summary templates by applying one inverse CSA atom edit while leaving the remaining atom context unchanged: removing an atom expected by the repair, inserting an atom that should be removed, or restoring the pre-repair predicate, value, or range for a rewrite. The target repair is the corresponding add, remove, or replace/refine atom edit. The resulting single-defect benchmark contains 136 tasks: 58 real-history tasks and 78 reverse-mutated tasks spanning 14 defect families. These tasks cover CSA summary-behavior dimensions including nullness, return cases, errno effects, branches, resources, buffers, stream state, and precision-preserving edits; 11 families have multiple plausible repairs, and 39 tasks require more than one atom edit. For every task, the defect probe and visible regression probes drive validation, while hidden probes are held out for robustness evaluation; both encode analyzer outcomes for the target behavior, while hidden probes exercise the same constraint through distinct code paths. Outcomes on the defect probe and visible re-gression probes determine the main pass/fail rates. Atom-level labels provide secondary precision/recall diagnostics over operator labels; they do not measure bindings, parameters, applicability, dependency ordering, or final analyzer behavior. The stress test extends this construction to 151 multi-defect tasks that combine 2–3 same-function defects from distinct families and check their joint repaired behavior with unchanged catalog and codegen templates. The main single-defect experiments use DeepSeek v4-pro [32], GLM-5.1 [33], and GPT-5.5 [34], temperature 0.7, and five attempts per task. We use three recent LLMs from different providers to reduce single-model bias. pass@1 is first-attempt success; pass@5 
+
+is success within five attempts [35]. All variants share the same defective instance, validation protocol, and attempt budget, but differ in output form: free-form code writes the C model func-tion directly; no-catalog must write YAML repair-action names without the operator catalog’s semantic guidance; schema-only exposes names and fields but not preconditions, effects, dependency semantics, or examples; OpCraft selects well-typed SRI statements from the full catalog. 
+
+B. RQ1: Repair Effectiveness 
+
+Table II reports the main single-defect repair result. For RQ1, the central comparison is free-form C model-function repair versus SRI with deterministic codegen in the same model-function backend: free-form repair reaches 30%–37% pass@1, while OpCraft reaches at least 96% across all three LLMs. Routing repair through SRI statements and determin-istic codegen yields 2.6× higher success rate for DeepSeek (37% →97%), 2.6× for GLM (37% →96%), and 3.3× for GPT-5.5 (30% →100%) over free-form repair. Figure 3 visu-alizes the four output forms shared by the single-defect and multi-defect experiments. The result supports the architecture-level design principle: SRI with deterministic code generation is more reliable than free-form code generation for LLM-based summary repair. 
+
+Repair quality by task provenance: The 136 tasks span two provenances: 58 real-history upstream changes and 78 reverse-mutated templates. Free-form repair scores far lower on reverse-mutated tasks (10%–21%) than on real-history tasks (57%–66%), showing that controlled single-atom edits inside otherwise-correct templates are not trivially recoverable by unconstrained regeneration. On the real-history subset, whose defects come from independent upstream LLVM/CSA changes, OpCraft reaches 93%–100% pass@1 versus 57%– 66% for free-form, a 1.45 –1.76 × higher repair success rate. 
+
+Hidden-probe robustness: Hidden probes test held-out probe variants within the observed defect taxonomy (interme-free-form code no catalog schema only OpCraft 025 50 75 100                                                         
+
+> pass@1 (%)
+> 37% 74% 80% 97% 37% 69% 79% 96% 30% 71% 75% 100%
+> DeepSeek GLM GPT
+> Fig. 3. Single-defect pass@1 across the four LLM output forms: free-form code, no-catalog YAML actions, schema-only SRI serialization, and the full OpCraft SRI. Each line is one LLM. TABLE II SINGLE -DEFECT BENCHMARK RESULTS ON 136 TASKS .
+> Variant pass@1 (%) pass@5 (%) op. prec. (%) op. rec. (%) DeepSeek v4-pro
+> free-form code 37 55 n/a n/a no catalog 74 85 24 29 schema only 80 83 93 87 OpCraft 97 99 92 88
+> GLM-5.1
+> free-form code 37 54 n/a n/a no catalog 69 85 40 52 schema only 79 81 94 89 OpCraft 96 100 94 90
+> GPT-5.5
+> free-form code 30 38 n/a n/a no catalog 71 79 21 21 schema only 75 76 85 81 OpCraft 100 100 94 89
+
+diate assignments, value swaps, alternative conditions, equiv-alent API calls) that exercise the same analyzer constraint through distinct code paths. OpCraft achieves 100% hidden pass conditional on visible success across all three LLMs, while free-form code reaches 94%–96%. The unconditional joint rate (visible and hidden over the benchmark) is 99%– 100% for OpCraft versus 36%–53% for free-form code. 
+
+Answer to RQ1. Repair through SRI consistently beats free-form repair. Routing LLM-based repair through SRI statements and deterministic codegen raises pass@1 from 30%–37% to 96%–100%. On the real-history subset alone, whose defects originate from independent upstream changes, SRI repair still reaches 93%–100%, a 1.45 –
+
+1.76 × higher repair success rate over free-form. Accepted repairs also remain robust on held-out probe variants. 
+
+C. RQ2: SRI Typed Interface 
+
+Table II also evaluates whether the semantic layer of SRI is load-bearing beyond checked vocabulary and schema. The no-catalog variant isolates deterministic codegen from the typed catalog: it receives the same task context and validation pro-tocol, but must invent repair-action names for YAML-driven codegen. This raises pass@1 over free-form code to 69%– 74%, but remains well below full OpCraft because unsup-ported actions are rejected before code generation and wrong-granularity actions fail validation. The schema-only variant then tests whether checked vocabulary and parameter syntax are sufficient: it exposes legal operator names and YAML fields, but omits preconditions, effects, dependency semantics, or examples. Schema-only reaches 75%–80% pass@1 and moderate-to-high operator-label precision/recall, but still trails full OpCraft at 96%–100%. Together, these results show that choosing plausible operator names is not enough. Schema-only often selects labels that match the canonical operator vocabulary, but it still fails when bindings, parameters, path context, applicability conditions, or dependency ordering are wrong. The remaining gap to OpCraft is 17–25 percentage points across the three LLMs. Thus, the typed semantic layer of SRI contributes repair guidance beyond a structured output format: it exposes the applicability, effects, dependencies, and ordering needed to construct semantically appropriate repair sequences. 
+
+Answer to RQ2. The typed semantic layer of SRI is load-bearing. Deterministic codegen and YAML schemas alone improve over free-form repair, but schema-only repair still reaches only 75%–80% pass@1. Full typed operators raise pass@1 to 96%–100%, showing that checked names and fields still need applicability, effects, dependency semantics, and ordering for reliable repair selection. 
+
+D. RQ3: CSA Patch and Full Regression-Suite Validation 
+
+RQ3 validates the handoff from the model-function backend to the CSA-patch backend. It uses the GPT-5.5 OpCraft repair set from Table II, whose SRI sequences are accepted for all 136 tasks under model-function validation. For each accepted SRI sequence, OpCraft emits one real CSA C++ patch candidate for the CSA standard-library summary im-plementation. Source-level validation applies that candidate to an isolated LLVM 22.x validation checkout for the task, checks the task-specific analyzer behavior, and runs the full CSA check-clang-analysis regression suite on the repaired source tree. All 136 accepted SRI sequences (100%, 136/136) produced patch candidates, applied cleanly, passed task-specific source-level analyzer checks, and passed 
+
+check-clang-analysis ; no generated patch failed, er-rored, or was skipped. Representative source-level cases include false-positive eliminations (getcwd , setsockopt ), false-negative re-ductions ( opendir , fdopen , realpath , fflush ), and errno-condition tasks that pass regression probes and 
+
+clang_analyzer_eval constraint checks, the same assertion-based validation used in upstream CSA regression tests [4]. As a representative match, our getcwd repair                 
+
+> TABLE III MULTI -DEFECT STRESS TEST ON 151 TASKS ,ONE ATTEMPT PER TASK .
+> Model free-form code (%) no catalog (%) schema only (%) OpCraft (%)
+> DeepSeek v4-pro 45.0 20.5 41.7 98.7 GLM-5.1 36.4 21.2 55.0 98.7 GPT-5.5 43.7 33.1 43.0 99.3
+
+matches the key summary edit in the committer-authored fixes (PRs #135720/#141076) [8], [28]: OpCraft selected REMOVE -
+
+> NONNULL
+
+, removing the over-broad global NotNull con-straint while preserving and localizing the corresponding case-local null-buffer behavior in the CSA patch candidate. 
+
+Answer to RQ3. In this evaluation, all 136 accepted GPT-5.5 SRI sequences materialized as real CSA C++ patch candidates: each candidate applied cleanly to an isolated per-task LLVM 22.x checkout, passed its task-specific source-level analyzer check, and passed the full 
+
+check-clang-analysis regression suite. The load-bearing result is per-task CSA patch materialization and regression preservation for repairs first accepted by model-function validation. 
+
+E. Stress Test: Multi-Defect Repair 
+
+Maintainers often modify several summary atoms for the same function across its history. To stress-test whether SRI composes across defects at the model-function level, we built a 151-task multi-defect benchmark by combining 2–3 same-function defects from distinct families: 68 controlled synthetic combinations and 83 real-history-derived combinations whose component atom edits are attested by independent upstream changes. Each task uses defect, visible regression, and hidden probes for the joint repaired behavior. The pipeline must select the correct SRI statements, bind each to the correct atom site, and respect dependency ordering so later edits do not erase earlier ones, using the typed catalog and codegen templates unchanged from the single-defect setting. 
+
+Results: Table III summarizes visible pass@1 on the 151 multi-defect tasks. OpCraft achieves 98.7%–99.3% for the three stress-test LLMs: DeepSeek v4-pro 98.7%, GLM-5.1 98.7%, and GPT-5.5 99.3%. Schema-only reaches only 41.7%–55.0%, showing that checked names and YAML fields do not by themselves support multi-atom composition. No-catalog degrades below even free-form code (e.g., DeepSeek 20.5% vs. 45.0%) because inventing action names becomes brittle when several edits must be composed: unsupported or wrong-granularity actions in any component defect can invalidate the whole sequence. 
+
+Answer to stress test.: SRI composes across same-function defect combinations at the probe-validated model-function level. OpCraft remains strong on multi-defect tasks, while free-form, no-catalog, and schema-only variants stay far below it. The single-defect repair story therefore extends to composition, not just isolated atoms. V. R ELATED WORK 
+
+API specification and summary inference: Prior work infers API specifications from source code, documentation, or traces, including failure-return values [11]–[13], [16], taint, aliasing, resource, annotation, and points-to facts [14], [15], [17], [36], [37], and likely invariants [18]. Production analyz-ers also use maintained model layers: Infer uses procedure summaries, CodeQL packages reusable library and data-flow models, and Cppcheck exposes library summary configura-tions [5]–[7]. These efforts focus on generating, using, or im-proving specifications or models. OpCraft addresses a different maintenance problem: repairing an existing, mostly correct analyzer summary given a defect-revealing counterexample. 
+
+LLMs for static analysis: LLM-assisted static-analysis work refines Semgrep rules [19], [38], synthesizes check-ers [20], infers CodeQL taint specifications [21], repairs static-analysis alerts [22], or classifies and repairs warnings through agents [39]. These systems operate on rules, synthe-sized checkers, inferred specifications, or warning-level fixes. OpCraft instead repairs an existing summary model that guides path-sensitive symbolic execution: the LLM produces SRI over summary atoms, and deterministic code-generation backends translate SRI into validation code and patches [25]. 
+
+Template-guided program repair: Constraint- and template-based repair synthesizes program patches from specifications, tests, or learned patterns [24], [40]–[43]. Recent LLM-era repair uses templates, prompting, mutation, bytecode repair, or broad APR evaluation to improve code-level patch generation [44]–[51]. These approaches repair ordinary program code or code-level edits. OpCraft targets a typed analyzer-summary representation: the LLM outputs only a YAML serialization of SRI statements, while summary-specific atoms, operator preconditions, deterministic code generation, and analyzer validation control the repair. 
+
+Analyzer maintenance and repair methodology: Analyzer configuration and suppression mechanisms can tune reporting behavior, such as CodeQL query/model configuration [6] or Cppcheck suppressions and library configurations [7], but they do not repair the underlying semantic model. Analyzer testing and differential fuzzing [27], [52] expose analyzer inconsis-tencies but stop at detection, whereas OpCraft proceeds to repair. CSA validates summary fixes with regression pro-grams [4]; OpCraft follows this validation practice while ex-pressing semantic repair decisions through SRI. CEGIS [53], CEGAR [54], and Coccinelle [55] motivate validation-guided and pattern-based change, but OpCraft applies these ideas to summary facts through SRI statements and deterministic summary generation. VI. D ISCUSSION AND THREATS TO VALIDITY 
+
+Construct validity: The measurement question is whether the evaluation captures summary-repair behavior rather than surface label agreement. RQ1–RQ2 use CSA validation probes as the primary oracle: accepted SRI sequences must produce the expected analyzer facts on the defect probe and visible regression probes, while hidden semantic variants exercise the same behavior through distinct code paths. Operator-label precision and recall are secondary diagnostics rather than pass/fail criteria. RQ3 further validates the source-level output by emitting each accepted SRI sequence as a CSA C++ patch candidate and checking task-specific analyzer behavior plus the full check-clang-analysis regression suite in isolated LLVM 22.x runs. 
+
+Internal validity: The key attribution question is whether the gains come from typed SRI semantics, rather than de-terministic code generation or checked YAML syntax alone. RQ2 separates these factors: no-catalog keeps deterministic codegen but removes catalog semantics, while schema-only keeps legal names and fields but removes preconditions, effects, dependencies, and examples. Both variants trail full SRI, supporting the interpretation that the semantic layer of SRI is load-bearing. Consistent gains across three LLMs and the multi-defect stress test reduce model-specific and isolated-atom risk; shared denominators, protocols, and attempt budgets make the effect-size comparisons direct. 
+
+External validity and reproducibility: The scope is struc-tured summary repair: summaries must be atomizable, repair decisions expressible as SRI, and repairs translatable and checkable with analyzer probes. Retargeting the workflow to another structured summary system, such as Infer procedure summaries or CodeQL data-flow models [5], [6], would pre-serve this repair boundary but require system-specific atomiz-ers, operator catalogs, and codegen backends. Hosted-LLM nondeterminism may prevent bit-for-bit repro-duction of raw outputs [56]. However, the design constrains LLM outputs to a fixed SRI; deterministic parsing, codegen, and validation then determine the repair outcome. Nonde-terminism therefore affects which SRI sequence the LLM proposes, not whether a proposed SRI sequence is well typed, how it is translated, or whether validation accepts it. VII. C ONCLUSION 
+
+This paper presented OpCraft, to our knowledge the first counterexample-validated repair system for static-analyzer API summaries. OpCraft routes LLM-based repair through SRI: ordered operator statements over summary atoms with explicit bindings, parameters, applicability, effects, dependen-cies, and ordering. Deterministic code-generation backends translate accepted SRI sequences into C model functions and CSA patch candidates, and validation probes check the resulting analyzer behavior. On the CSA benchmark, OpCraft achieves at least 96% pass@1 across three LLMs, substantially outperforming free-form and less constrained repair baselines, and remains effective on multi-defect stress tests. Accepted SRI sequences further generated CSA C++ patch candidates, each of which applied in an isolated per-task LLVM 22.x source-level validation run and passed the full CSA regression suite. These results show that using SRI to separate semantic repair selection from deterministic generation of validation code and CSA patches gives LLM-based summary repair a precise, reliable, and checkable target. REFERENCES [1] N. Ayewah, D. Hovemeyer, J. D. Morgenthaler, J. Penix, and W. Pugh, “Using static analysis to find bugs,” IEEE Software , vol. 25, no. 5, pp. 22–29, 2008. [2] A. Bessey, K. Block, B. Chelf, A. Chou, B. Fulton, S. Hallem, C.-H. Gros, A. Kamsky, S. McPeak, and D. Engler, “A few billion lines of code later: Using static analysis to find bugs in the real world,” 
+
+Communications of the ACM , vol. 53, no. 2, pp. 66–75, 2010. [3] C. Sadowski, E. Aftandilian, A. Eagle, L. Miller-Cushon, and C. Jaspan, “Lessons from building static analysis tools at Google,” Communications of the ACM , vol. 61, no. 4, pp. 58–66, 2018. [4] The Clang Team, “Clang static analyzer documentation,” https://clang. llvm.org/docs/ClangStaticAnalyzer.html, 2026. [5] C. Calcagno, D. Distefano, J. Dubreil, D. Gabi, P. Hooimeijer, M. Luca, P. W. O’Hearn, I. Papakonstantinou, J. Purbrick, and D. Rodriguez, “Moving fast with software verification,” in NASA Formal Methods -7th International Symposium, NFM 2015, Pasadena, CA, USA, April 27-29, 2015, Proceedings , ser. Lecture Notes in Computer Science, K. Havelund, G. J. Holzmann, and R. Joshi, Eds., vol. 9058. Springer, 2015, pp. 3–11. [6] GitHub, “Customizing library models for C and C++,” https://codeql.github.com/docs/codeql-language-guides/ customizing-library-models-for-cpp/, 2026, accessed: 2026-06-30. [7] Cppcheck Project, “Cppcheck manual,” https://cppcheck.sourceforge.io/ manual.html, 2026, accessed: 2026-06-30. [8] LLVM Project, “LLVM pull request #135720: Fixed issue #128882: Don’t warn if 1st argument to getcwd is NULL,” https://github.com/ llvm/llvm-project/pull/135720, 2025. [9] ——, “LLVM pull request #78079: Improve modeling of two functions in StdLibraryFunctionsChecker,” https://github.com/llvm/llvm-project/ pull/78079, 2024. [10] ——, “StdLibraryFunctionsChecker.cpp: Clang static analyzer standard-library summary implementation,” https://github.com/ llvm/llvm-project/blob/main/clang/lib/StaticAnalyzer/Checkers/ StdLibraryFunctionsChecker.cpp, 2026, accessed: 2026-06-30. [11] M. Acharya and T. Xie, “Mining api error-handling specifications from source code,” in Proceedings of the 12th International Conference on Fundamental Approaches to Software Engineering (FASE) , 2009, pp. 370–384. [12] Y. Kang, B. Ray, and S. Jana, “APEx: Automated inference of error specifications for C APIs,” in Proceedings of the 31st IEEE/ACM International Conference on Automated Software Engineering (ASE) ,2016, pp. 472–482. [13] D. DeFreez, H. M. Baldwin, C. Rubio-Gonz´ alez, and A. V. Thakur, “Ef-fective error-specification inference via domain-knowledge expansion,” in Proceedings of the 27th ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE) , 2019, pp. 466–476. [14] V. Chibotaru, B. Bichsel, V. Raychev, and M. T. Vechev, “Scalable taint specification inference with big code,” in Proceedings of the 40th ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI) , 2019, pp. 760–774. [15] C. Wang, J. Zhang, R. Wu, and C. Zhang, “DAInfer: Inferring API aliasing specifications from library documentation via neurosymbolic optimization,” Proceedings of the ACM on Software Engineering , vol. 1, no. FSE, pp. 2469–2492, 2024. [16] P. J. Chapman, C. Rubio-Gonz´ alez, and A. V. Thakur, “Interleaving static analysis and LLM prompting with applications to error specification inference,” International Journal on Software Tools for Technology Transfer , vol. 27, no. 2, pp. 239–254, 2025. [17] H. Zhong, L. Zhang, T. Xie, and H. Mei, “Inferring resource specifi-cations from natural language API documentation,” in Proceedings of the 24th IEEE/ACM International Conference on Automated Software Engineering (ASE) , 2009, pp. 307–318. [18] M. D. Ernst, J. Cockrell, W. G. Griswold, and D. Notkin, “Dynamically discovering likely program invariants to support program evolution,” 
+
+IEEE Transactions on Software Engineering , vol. 27, no. 2, pp. 99–123, 2001. [19] Z. Jiang, M. Wen, G. Wen, and H. Jin, “Fact-aligned and template-constrained static analyzer rule enhancement with LLMs,” in Proceed-ings of the 40th IEEE/ACM International Conference on Automated Software Engineering (ASE) , 2025, pp. 1642–1654. [20] C. Yang, Z. Zhao, Z. Xie, H. Li, and L. Zhang, “Knighter: Transforming static analysis with LLM-synthesized checkers,” in Proceedings of the ACM SIGOPS 31st Symposium on Operating Systems Principles (SOSP) ,2025, pp. 655–669. [21] Z. Li, S. Dutta, and M. Naik, “IRIS: LLM-assisted static analysis for detecting security vulnerabilities,” arXiv preprint arXiv:2405.17238 ,2024. [Online]. Available: https://arxiv.org/abs/2405.17238 [22] Y.-A. Xiao, W. Wang, D. Liu, J. Zhou, S. Cheng, and Y. Xiong, “PredicateFix: Repairing static analysis alerts with bridging predicates,” in Proceedings of the 48th IEEE/ACM International Conference on Software Engineering (ICSE) , 2026, arXiv:2503.12205. [23] C. L. Goues, M. Dewey-Vogt, S. Forrest, and W. Weimer, “A systematic study of automated program repair: Fixing 55 out of 105 bugs for $8 each,” in Proceedings of the 34th International Conference on Software Engineering (ICSE) , 2012, pp. 3–13. [24] S. Mechtaev, J. Yi, and A. Roychoudhury, “Angelix: Scalable multiline program patch synthesis via symbolic analysis,” in Proceedings of the 38th International Conference on Software Engineering (ICSE) , 2016, pp. 691–701. [25] C. Cadar and K. Sen, “Symbolic execution for software testing: Three decades later,” Communications of the ACM , vol. 56, no. 2, pp. 82–90, 2013. [26] D. Gopan and T. Reps, “Low-level library analysis and summarization,” in Proceedings of the 19th International Conference on Computer Aided Verification (CAV) , 2007, pp. 68–81. [27] P. Li, W. Meng, and K. Lu, “SEDiff: Scope-aware differential fuzzing to test internal function models in symbolic execution,” in Proceedings of the 30th ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE) ,2022. [28] LLVM Project, “LLVM pull request #141076: [clang][analyzer] refine modeling of getcwd in StdCLibraryFunctions checker,” https://github. com/llvm/llvm-project/pull/141076, 2025. [29] The Open Group and IEEE, “opendir: The Open Group base spec-ifications issue 8,” https://pubs.opengroup.org/onlinepubs/9799919799/ functions/opendir.html, 2024. [30] G. Rothermel and M. J. Harrold, “A safe, efficient regression test selection technique,” ACM Transactions on Software Engineering and Methodology , vol. 6, no. 2, pp. 173–210, 1997. [31] GitHub, “GitHub REST API documentation,” https://docs.github.com/ en/rest, 2026, accessed: 2026-06-30. [32] DeepSeek-AI, “DeepSeek-V4: Towards highly efficient million-token context intelligence,” arXiv preprint arXiv:2606.19348 , 2026. [33] Z.AI, “GLM-5.1 model documentation,” https://docs.z.ai/guides/llm/ glm-5.1, 2026, accessed: 2026-06-30. [34] OpenAI, “GPT-5.5 model,” https://developers.openai.com/api/docs/ models/gpt-5.5, 2026, accessed: 2026-06-27. [35] M. Chen, J. Tworek, H. Jun, Q. Yuan, H. P. D. O. Pinto, J. Kaplan, H. Edwards, Y. Burda, N. Joseph, G. Brockman et al. , “Evaluating large language models trained on code,” arXiv preprint arXiv:2107.03374 ,2021. [36] E. Shemetova, I. Smirnov, A. Alekseev, I. Shenbin, A. Rukhovich, S. Nikolenko, V. Lomshakov, and I. Piontkovskaya, “LAMeD: LLM-generated annotations for memory leak detection,” in Proceedings of the 29th International Conference on Evaluation and Assessment in Software Engineering (EASE) , 2025, pp. 1024–1034. [37] S. Kan, Y. Li, X. Cheng, and Y. Sui, “SpecGuru: Hierarchical LLM-driven API points-to specification generation with self-validation,” in 
+
+Proceedings of the 48th IEEE/ACM International Conference on Soft-ware Engineering (ICSE) , 2026. [38] Semgrep, Inc., “Semgrep: Lightweight static analysis for many lan-guages,” https://semgrep.dev/, 2025. [39] P. Joos, I. Bouzenia, and M. Pradel, “CodeCureAgent: Automatic classification and repair of static analysis warnings,” arXiv:2509.11787, 2025. [40] H. D. T. Nguyen, D. Qi, A. Roychoudhury, and S. Chandra, “Semfix: Program repair via semantic analysis,” in Proceedings of the 35th International Conference on Software Engineering (ICSE) , 2013, pp. 772–781. [41] F. Long and M. C. Rinard, “Staged program repair with condition syn-thesis,” in Proceedings of the 2015 10th Joint Meeting on Foundations of Software Engineering (ESEC/FSE) , 2015, pp. 166–178. [42] F. Long and M. Rinard, “Automatic patch generation by learning correct code,” in Proceedings of the 43rd Annual ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL) , 2016, pp. 298–312. [43] D. Kim, J. Nam, J. Song, and S. Kim, “Automatic patch generation learned from human-written patches,” in Proceedings of the 35th Inter-national Conference on Software Engineering (ICSE) , 2013, pp. 802– 811. [44] A. Silva, S. Fang, and M. Monperrus, “Repairllama: Efficient representations and fine-tuned adapters for program repair,” IEEE Transactions on Software Engineering , vol. 51, no. 8, pp. 2366–2380, 2025. [Online]. Available: https://arxiv.org/abs/2312.15698 [45] C. S. Xia and L. Zhang, “Automated program repair via conversation: Fixing 162 out of 337 bugs for $0.42 each using chatgpt,” in 
+
+Proceedings of the 33rd ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA) , 2024, pp. 819–831. [Online]. Available: https://arxiv.org/abs/2304.00385 [46] M. Martinez and M. Monperrus, “Astor: Exploring the design space of generate-and-validate program repair beyond GenProg,” Journal of Systems and Software , vol. 151, pp. 65–80, 2019. [47] K. Huang, J. Zhang, X. Meng, and Y. Liu, “Template-guided program repair in the era of large language models,” in Proceedings of the 47th IEEE/ACM International Conference on Software Engineering (ICSE) ,2025, pp. 1895–1907. [48] A. Ghanbari, S. Benton, and L. Zhang, “Practical program repair via bytecode mutation,” in Proceedings of the 28th ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA) ,2019, pp. 19–30. [49] Q. Zhang, C. Fang, Y. Ma, W. Sun, and Z. Chen, “A survey of learning-based automated program repair,” ACM Transactions on Software Engi-neering and Methodology (TOSEM) , 2023. [50] Q. Zhang, C. Fang, Y. Xie, Y. Ma, W. Sun, Y. Yang, and Z. Chen, “A systematic literature review on large language models for auto-mated program repair,” ACM Transactions on Software Engineering and Methodology (TOSEM) , 2026. [51] M. Monperrus, “Automatic software repair: A bibliography,” ACM Computing Surveys , vol. 51, no. 1, pp. 17:1–17:24, 2018. [52] M. Zitser, R. Lippmann, and T. Leek, “Testing static analysis tools using exploitable buffer overflows from open source code,” in Proceedings of the 12th ACM SIGSOFT International Symposium on Foundations of Software Engineering (FSE) , 2004, pp. 97–106. [53] A. Solar-Lezama, L. Tancau, R. Bodik, S. A. Seshia, and V. A. Saraswat, “Combinatorial sketching for finite programs,” in Proceedings of the 12th International Conference on Architectural Support for Program-ming Languages and Operating Systems (ASPLOS) , 2006, pp. 404–415. [54] E. M. Clarke, O. Grumberg, S. Jha, Y. Lu, and H. Veith, “Counterexample-guided abstraction refinement,” in Proceedings of the 12th International Conference on Computer Aided Verification (CAV) ,2000, pp. 154–169. [55] Y. Padioleau, J. L. Lawall, R. R. Hansen, and G. Muller, “Documenting and automating collateral evolutions in Linux device drivers,” in Pro-ceedings of the 3rd ACM European Conference on Computer Systems (EuroSys) , 2008, pp. 247–260. [56] J. Sallou, T. Durieux, and A. Panichella, “Breaking the silence: the threats of using LLMs in software engineering,” in Proceedings of the 46th IEEE/ACM International Conference on Software Engineering: New Ideas and Emerging Results (ICSE-NIER) , 2024, pp. 102–106.

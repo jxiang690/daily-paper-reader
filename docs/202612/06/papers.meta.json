@@ -1,0 +1,54 @@
+{
+  "label": "2026-12-06",
+  "date": "2026-12-06",
+  "generated_at": "2026-12-06T00:57:55",
+  "count": 3,
+  "papers": [
+    {
+      "paper_id": "202612/06/2612.00870v1-hybridspec-cua-accelerating-long-horizon-computer-use-agents-with-hybrid-interfaces-via-irreversibility-aware-speculation",
+      "section": "quick",
+      "title_en": "HybridSpec-CUA: Accelerating Long-Horizon Computer-Use Agents with Hybrid Interfaces via Irreversibility-Aware Speculation",
+      "authors": "Le Zhou, Xichong Zhang, Zirui Tang, Linyun Liu, Zhiyu Li, Xuanhe Zhou, Fan Wu",
+      "date": "2026-12-01",
+      "pdf": "https://arxiv.org/pdf/2612.00870v1",
+      "score": "6.0",
+      "evidence": "基于不可逆性的执行前检查拦截调用",
+      "tldr": "混合界面下的长程计算机使用任务因反复推理与工具调用而开销巨大，而投机执行可能在被审查前改变环境。作者提出HybridSpec-CUA，以不可逆性而非状态变化划定审查边界，由弱模型提出工具调用，并用执行前检查拦截具有显式不可逆后果的调用。该框架使混合工作流得以持续投机执行，显著降低时延，为科学工作流中的执行前条件检查提供了可迁移机制。",
+      "tags": "query:georefinery",
+      "abstract_en": "Long-horizon computer-use tasks with hybrid interfaces combine GUI interaction with command-line execution, incurring substantial overhead from repeated model inference and tool use. Speculative execution can reduce this overhead, but calls may change the environment before review. Existing designs speculate only on read-only calls, which interrupts hybrid workflows at nearly every step, or rely on snapshots and rollback, which a shared live environment does not provide. We introduce HybridSpec-CUA, an irreversibility-aware speculation framework that places review boundaries by irreversibility rather than by state change. A weak model proposes tool calls, pre-execution checks withhold calls with explicit indicators of irreversible risk, and other calls, including some state-changing ones, remain eligible for speculation. Periodic review assesses progress from observed outcomes, and final-response review checks whether the evidence supports termination; at each boundary the strong model jointly evaluates executed and pending calls, releases accepted candidates, and corrects deviations from the current state without assuming rollback. Compared with using the strong model throughout execution, HybridSpec-CUA reduces strong-model token usage by $87.8\\%$ on OSWorld 2.0 and $84.7\\%$ on WeaveBench, with task scores 2.24 and 1.69 points lower, and achieves a 1.27$\\times$ speedup on OSWorld 2.0. The strong model's role thus shifts from stepwise generation to reviewing a trajectory advanced by the weak model.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "paper_id": "202612/06/2612.02995v1-separate-what-from-how-repairing-static-analyzer-summaries-with-a-typed-repair-ir",
+      "section": "quick",
+      "title_en": "Separate What from How: Repairing Static Analyzer Summaries with a Typed Repair IR",
+      "authors": "Jinbao Chen, Zixiang Zhou, Yu Zhang",
+      "date": "2026-12-02",
+      "pdf": "https://arxiv.org/pdf/2612.02995v1",
+      "score": "6.0",
+      "evidence": "显式表达算子适用性与效果的类型化中间表示",
+      "tldr": "静态分析器依赖API摘要建模库调用，摘要出错会导致误报或漏报，而自由形式的LLM编辑易破坏摘要事实间的依赖。作者提出OpCraft，用类型化摘要修复中间表示显式刻画算子适用性、效果、依赖、绑定与顺序，再由确定性后端翻译为验证代码与补丁。只有当生成代码产生预期分析器行为时才接受修复，体现了把可判定条件转化为执行前校验的思路。",
+      "tags": "query:georefinery",
+      "abstract_en": "Static analyzers rely on API summaries to model library calls. Flawed summaries can cause false alarms or hide real bugs. Repairing them requires preserving dependencies among summary facts, which free-form LLM edits can violate. We present OpCraft, a system that uses counterexamples to validate repairs to static-analyzer API summaries. OpCraft expresses LLM-selected edits in Summary Repair IR (SRI), a typed intermediate representation that makes operator applicability, effects, dependencies, bindings, and ordering explicit. Deterministic backends translate SRI sequences into validation code and analyzer patches. OpCraft accepts a repair only when the generated code produces the expected analyzer behavior. We evaluate OpCraft on single-defect and multi-defect benchmarks for the Clang Static Analyzer (CSA). Across three LLMs, OpCraft repairs at least 96% of single-defect tasks at pass@1, compared with 30% to 37% for free-form repair. It also remains effective on multi-defect tasks. Ablations show that reliable repair requires typed applicability, effects, and dependency semantics beyond output schema checks. CSA C++ patch candidates generated from accepted SRI sequences pass both per-task LLVM validation and the full CSA regression suite.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "paper_id": "202612/06/2612.04764v1-feasible-by-construction-wrong-by-interpretation-a-reference-architecture-for-operational-decision-systems-with-learned-interpreters",
+      "section": "quick",
+      "title_en": "Feasible by Construction, Wrong by Interpretation: A Reference Architecture for Operational Decision Systems with Learned Interpreters",
+      "authors": "Spurthi Tallam, Hemanth Kumar Kolluru",
+      "date": "2026-12-03",
+      "pdf": "https://arxiv.org/pdf/2612.04764v1",
+      "score": "6.0",
+      "evidence": "在既定假设下保证合规的发布闸门",
+      "tldr": "在运行决策系统中，来源解析可能在决策到达发布闸门前就丢弃了正确解释，导致违反硬约束。论文给出一个六层参考架构和五项可检验要求，并分析发布闸门在何种观测与假设下能够保证合规：只有当发布支持集中每个动作对所有一致状态都可行时，闸门才近乎必然合规。对区间取值的线性约束，作者提出箱式鲁棒闸门并给出其成立条件。该工作把可判定的可行性条件转化为执行前检查，并明确了保证生效的前提假设。",
+      "tags": "query:georefinery",
+      "abstract_en": "Source resolution can discard a correct interpretation of a supplier notice before it reaches the release gate, allowing a decision to violate a hard constraint. We specify five checkable requirements for a six-layer reference architecture and characterize when its release gate can guarantee compliance. Under the stated assumptions, a gate without further observation guarantees compliance almost surely if and only if every action in its release support is feasible in all states consistent with its observations. For linear constraints with interval-valued inputs, a box-robust gate guarantees compliance when the reported set contains the true state, the encoded constraints are correct, and execution follows the release. We compared two source-resolution rules in a paired post hoc replay on development data. We used stored replies to constructed capacity notices from models shown the output schema. Readings from Qwen2.5 and Llama 3.1 covered true capacity in 64 and 55 of 176 change-notice case-repeats, respectively. When the capacity master took precedence, 15 and 14 of those readings reached the planner. Giving single-source notices precedence reduced violations from 110 to 51 and from 141 to 70 at unchanged release rates, with lower delivered output. For Phi-4, violations changed from 25 to 24. The replay locates the loss of coverage in this implementation. The effect of the precedence rule on fresh notices remains unmeasured. Operational utility and independent semantic validation remain open.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "errors": []
+}
