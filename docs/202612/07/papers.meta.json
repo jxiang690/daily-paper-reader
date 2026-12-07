@@ -1,0 +1,39 @@
+{
+  "label": "2026-12-07",
+  "date": "2026-12-07",
+  "generated_at": "2026-12-07T01:27:16",
+  "count": 2,
+  "papers": [
+    {
+      "paper_id": "202612/07/2612.04118v1-trace-comparison-for-actionable-diagnostics-and-improvement-of-agentic-systems",
+      "section": "quick",
+      "title_en": "Trace Comparison for Actionable Diagnostics and Improvement of Agentic Systems",
+      "authors": "Sergey Zeltyn, Iftach Shoham, Dany Moshkovich, Ido Levy, Inna Skarbovsky, Roy Abitbol, Segev Shlomov",
+      "date": "2026-12-02",
+      "pdf": "https://arxiv.org/pdf/2612.04118v1",
+      "score": "6.0",
+      "evidence": "以成功运行为参照示范，定位失败运行的首次偏离",
+      "tldr": "团队把智能体系统从大模型换到更小更便宜的模型后性能下降，而基准分数和原始执行轨迹都无法说明系统哪一部分坏掉。作者提出比较分析，把成功运行当作示范，逐组件定位失败运行最早偏离的位置，并跨多次运行汇总复发失败模式。在三个智能体系统上，轨迹引导的比对能定位最早的行为差异而非后续症状，并给出开发者可复核应用的修改建议。该工作为智能体系统的诊断与再验证提供了可操作的比对方法。",
+      "tags": "query:georefinery",
+      "abstract_en": "Teams build agentic systems on a frontier language model, then move to a smaller and cheaper one for production. Performance drops, and neither benchmark scores nor raw execution traces tell a developer which part of the system broke. We present comparison analytics, a capability deployed in IBM AgMentor that treats a successful run as a demonstration and finds where a failed run of the same task first departs from it. Comparing the two runs component by component localizes the earliest behavioral difference rather than the symptoms that follow from it, and pooling those differences across many runs yields recurring failure patterns with proposed changes that a developer reviews, applies and revalidates. Across three agentic systems, trace-guided changes improve task success and run-to-run reliability. In the CUGA backbone-migration experiment, they recover roughly $40\\%$ of the AppWorld performance lost when the backbone is swapped; in self-comparison, they substantially improve run-to-run consistency. The results suggest that the approach is most useful when failures reflect unreliable behavior rather than a fundamental capability gap.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "paper_id": "202612/07/2612.04441v1-skilltide-managing-the-tencent-machine-learning-platform-agent-with-evolving-skills",
+      "section": "quick",
+      "title_en": "SKILLTIDE: Managing the Tencent Machine Learning Platform Agent with Evolving Skills",
+      "authors": "Xiaokai Zhou, Qihang He, Keyao Ding, Zhongtao He, Yiwu Ren, Xirui Li, Yang Li, Peng Chen, James Cheng, Xiao Yan, Jiawei Jiang",
+      "date": "2026-12-02",
+      "pdf": "https://arxiv.org/pdf/2612.04441v1",
+      "score": "6.0",
+      "evidence": "技能封装可复用任务流程并持续演化",
+      "tldr": "针对生产环境反馈碎片化、无标注且评测集固定的问题，本文提出SkillTide，通过基于证据的案例构建从多轮会话中恢复任务边界并判定任务完成，使平台智能体的可复用技能持续演化。实验表明该方法能在真实生产反馈下稳定优化技能。该工作为生产级智能体技能管理提供了可行路径。",
+      "tags": "query:georefinery",
+      "abstract_en": "At Tencent, a large language model (LLM) agent automates training, evaluation, and deployment workflows on an enterprise machine learning (ML) platform. Its skills encode reusable task procedures, which must continually adapt to evolving tools, resources, and user requirements in production. Existing skill optimization methods assume clean task cases, directly actionable feedback, and a fixed evaluation set, none of which production provides. In this paper, we present SkillTide, which manages this platform agent by evolving its skills from production feedback. To address fragmented and unlabeled feedback, we use evidence-based case construction, which recovers task boundaries from multi-turn sessions and judges task completion from the execution records that confirm the requested outcome. To address unscoped skill edits, we use governed skill evolution, which standardizes skill structure, attributes each discrepancy to its cause, and applies localized corrections to skill specifications and code. To address evaluation sets that decay and cannot be replayed, we use continual evaluation, which replays read-only tasks against refreshed resources, simulates state-changing tasks from execution history, and checks regressions against historical behavior. Post-release executions then supply cases for the next round, forming a data flywheel. In a six-month deployment serving 1,277 monthly active users across 30 teams, tasks with skill-related deficiencies fall from 15.29% to 3.05% over the latest three months. Over the same period, the share of tasks handled without any deficiency rises from 68.75% to 89.19% within six weeks and stays above 87%. In a one-week comparison involving ten engineers, SkillTide reduces mean repair effort by 89.8%, with production-confirmed repair rates above 97%.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "errors": []
+}

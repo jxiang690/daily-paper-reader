@@ -1,0 +1,115 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-07T01:26:55.564994+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 0,
+    "deep_cap": 6,
+    "deep_selected": 0,
+    "quick_candidates": 2,
+    "quick_skim_target": 11,
+    "quick_selected": 2
+  },
+  "deep_dive": [],
+  "quick_skim": [
+    {
+      "id": "2612.04118v1",
+      "source": "arxiv",
+      "title": "Trace Comparison for Actionable Diagnostics and Improvement of Agentic Systems",
+      "abstract": "Teams build agentic systems on a frontier language model, then move to a smaller and cheaper one for production. Performance drops, and neither benchmark scores nor raw execution traces tell a developer which part of the system broke. We present comparison analytics, a capability deployed in IBM AgMentor that treats a successful run as a demonstration and finds where a failed run of the same task first departs from it. Comparing the two runs component by component localizes the earliest behavioral difference rather than the symptoms that follow from it, and pooling those differences across many runs yields recurring failure patterns with proposed changes that a developer reviews, applies and revalidates. Across three agentic systems, trace-guided changes improve task success and run-to-run reliability. In the CUGA backbone-migration experiment, they recover roughly $40\\%$ of the AppWorld performance lost when the backbone is swapped; in self-comparison, they substantially improve run-to-run consistency. The results suggest that the approach is most useful when failures reflect unreliable behavior rather than a fundamental capability gap.",
+      "authors": [
+        "Sergey Zeltyn",
+        "Iftach Shoham",
+        "Dany Moshkovich",
+        "Ido Levy",
+        "Inna Skarbovsky",
+        "Roy Abitbol",
+        "Segev Shlomov"
+      ],
+      "primary_category": "cs.SE",
+      "categories": [
+        "cs.SE",
+        "cs.AI"
+      ],
+      "published": "2026-12-02T16:30:43+00:00",
+      "link": "https://arxiv.org/pdf/2612.04118v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Treats a successful run as a reference demonstration and localizes where a failed run departs",
+      "llm_evidence_cn": "以成功运行为参照示范，定位失败运行的首次偏离",
+      "llm_evidence": "以成功运行为参照示范，定位失败运行的首次偏离",
+      "canonical_evidence": "以成功运行为参照示范，定位失败运行的首次偏离",
+      "llm_tldr_en": "Comparison analytics treats a successful agent run as a demonstration and localizes where a failed run first departs from it, yielding recurring failure patterns and revalidated fixes across three agentic systems.",
+      "llm_tldr_cn": "团队把智能体系统从大模型换到更小更便宜的模型后性能下降，而基准分数和原始执行轨迹都无法说明系统哪一部分坏掉。作者提出比较分析，把成功运行当作示范，逐组件定位失败运行最早偏离的位置，并跨多次运行汇总复发失败模式。在三个智能体系统上，轨迹引导的比对能定位最早的行为差异而非后续症状，并给出开发者可复核应用的修改建议。该工作为智能体系统的诊断与再验证提供了可操作的比对方法。",
+      "llm_tldr": "团队把智能体系统从大模型换到更小更便宜的模型后性能下降，而基准分数和原始执行轨迹都无法说明系统哪一部分坏掉。作者提出比较分析，把成功运行当作示范，逐组件定位失败运行最早偏离的位置，并跨多次运行汇总复发失败模式。在三个智能体系统上，轨迹引导的比对能定位最早的行为差异而非后续症状，并给出开发者可复核应用的修改建议。该工作为智能体系统的诊断与再验证提供了可操作的比对方法。",
+      "llm_title_zh": "面向智能体系统的可操作诊断与改进的轨迹比较",
+      "llm_motivation_cn": "智能体系统换用更小模型后性能下降，而基准分数与原始轨迹都无法定位究竟哪一部分出错。",
+      "llm_method_cn": "提出比较分析，把成功运行作为示范，逐组件比对失败运行的最早偏离并汇总复发失败模式。",
+      "llm_result_cn": "在三个智能体系统上，轨迹引导比对定位到最早行为差异而非后续症状，并给出可复核的修改建议。",
+      "llm_conclusion_cn": "表明以参考运行为基准的差异比对可用于智能体系统的诊断、修复与再验证。",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "How can executable research skills be validated using original example reproduction paper exercises and independent numerical comparisons?",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.04441v1",
+      "source": "arxiv",
+      "title": "SKILLTIDE: Managing the Tencent Machine Learning Platform Agent with Evolving Skills",
+      "abstract": "At Tencent, a large language model (LLM) agent automates training, evaluation, and deployment workflows on an enterprise machine learning (ML) platform. Its skills encode reusable task procedures, which must continually adapt to evolving tools, resources, and user requirements in production. Existing skill optimization methods assume clean task cases, directly actionable feedback, and a fixed evaluation set, none of which production provides. In this paper, we present SkillTide, which manages this platform agent by evolving its skills from production feedback. To address fragmented and unlabeled feedback, we use evidence-based case construction, which recovers task boundaries from multi-turn sessions and judges task completion from the execution records that confirm the requested outcome. To address unscoped skill edits, we use governed skill evolution, which standardizes skill structure, attributes each discrepancy to its cause, and applies localized corrections to skill specifications and code. To address evaluation sets that decay and cannot be replayed, we use continual evaluation, which replays read-only tasks against refreshed resources, simulates state-changing tasks from execution history, and checks regressions against historical behavior. Post-release executions then supply cases for the next round, forming a data flywheel. In a six-month deployment serving 1,277 monthly active users across 30 teams, tasks with skill-related deficiencies fall from 15.29% to 3.05% over the latest three months. Over the same period, the share of tasks handled without any deficiency rises from 68.75% to 89.19% within six weeks and stays above 87%. In a one-week comparison involving ten engineers, SkillTide reduces mean repair effort by 89.8%, with production-confirmed repair rates above 97%.",
+      "authors": [
+        "Xiaokai Zhou",
+        "Qihang He",
+        "Keyao Ding",
+        "Zhongtao He",
+        "Yiwu Ren",
+        "Xirui Li",
+        "Yang Li",
+        "Peng Chen",
+        "James Cheng",
+        "Xiao Yan",
+        "Jiawei Jiang"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.SE"
+      ],
+      "published": "2026-12-02T09:35:41+00:00",
+      "link": "https://arxiv.org/pdf/2612.04441v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "skills encode reusable task procedures that evolve as skill packages",
+      "llm_evidence_cn": "技能封装可复用任务流程并持续演化",
+      "llm_evidence": "技能封装可复用任务流程并持续演化",
+      "canonical_evidence": "技能封装可复用任务流程并持续演化",
+      "llm_tldr_en": "SkillTide evolves an enterprise ML-platform agent's reusable task skills from messy production feedback via evidence-based case construction that recovers task boundaries and judges completion.",
+      "llm_tldr_cn": "针对生产环境反馈碎片化、无标注且评测集固定的问题，本文提出SkillTide，通过基于证据的案例构建从多轮会话中恢复任务边界并判定任务完成，使平台智能体的可复用技能持续演化。实验表明该方法能在真实生产反馈下稳定优化技能。该工作为生产级智能体技能管理提供了可行路径。",
+      "llm_tldr": "针对生产环境反馈碎片化、无标注且评测集固定的问题，本文提出SkillTide，通过基于证据的案例构建从多轮会话中恢复任务边界并判定任务完成，使平台智能体的可复用技能持续演化。实验表明该方法能在真实生产反馈下稳定优化技能。该工作为生产级智能体技能管理提供了可行路径。",
+      "llm_title_zh": "SkillTide：以演化技能管理腾讯机器学习平台智能体",
+      "llm_motivation_cn": "现有技能优化方法假设任务干净、反馈可直接执行且评测集固定，难以适配真实生产环境。",
+      "llm_method_cn": "提出基于证据的案例构建，从多轮会话恢复任务边界并依据执行结果判定任务完成，再用生产反馈演化技能。",
+      "llm_result_cn": "该方法能在碎片化、无标注的生产反馈下持续优化平台智能体的可复用技能。",
+      "llm_conclusion_cn": "为生产级机器学习平台智能体的技能演化与管理提供了可落地方案。",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "converting research methods into executable skill packages with unified invocation interfaces",
+      "matched_requirement_id": "req-1",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

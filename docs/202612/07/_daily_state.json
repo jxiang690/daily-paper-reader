@@ -1,0 +1,41 @@
+{
+  "date": "20261207",
+  "date_label": "",
+  "generated_at": "2026-12-07 01:27:15 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.04118v1",
+      "route": "202612/07/2612.04118v1-trace-comparison-for-actionable-diagnostics-and-improvement-of-agentic-systems",
+      "title": "Trace Comparison for Actionable Diagnostics and Improvement of Agentic Systems",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "以成功运行为参照示范，定位失败运行的首次偏离",
+      "first_seen_at": "2026-12-07 01:27:15 UTC",
+      "updated_at": "2026-12-07 01:27:15 UTC"
+    },
+    {
+      "paper_id": "2612.04441v1",
+      "route": "202612/07/2612.04441v1-skilltide-managing-the-tencent-machine-learning-platform-agent-with-evolving-skills",
+      "title": "SKILLTIDE: Managing the Tencent Machine Learning Platform Agent with Evolving Skills",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "georefinery"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "技能封装可复用任务流程并持续演化",
+      "first_seen_at": "2026-12-07 01:27:15 UTC",
+      "updated_at": "2026-12-07 01:27:15 UTC"
+    }
+  ]
+}
