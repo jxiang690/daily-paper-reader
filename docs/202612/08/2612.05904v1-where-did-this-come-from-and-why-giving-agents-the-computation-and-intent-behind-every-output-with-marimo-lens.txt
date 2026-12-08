@@ -1,0 +1,1870 @@
+Preprint
+(4 December 2026)
+Where Did This Come From, and Why? Giving Agents the
+Computation and Intent Behind Every Output with marimo-lens
+Péter Ferenc Gyarmati1
+, Trevor Manz2
+, Dominik Moritz3
+and Mennatallah El-Assady1
+1ETH Zurich, Switzerland
+2marimo, CoreWeave, Inc., USA
+3Carnegie Mellon University, USA
+View
+Computation
+Intent
+analysis.py
+Annual trend
+A
+20
+40
+2010
+2015
+2020
+2025
+left out of the fit
+Lens
+Select
+S2
+This is off the trend. Fit all years.
+2
+fit_years = df.filter( year != 2012 )
+trend = fit_linear(fit_years)
+chart = plot(trend, excluded=2012 )
+B
+Ben, 3 days ago
+S1
+Leave 2012 out of the fit.
+It is an outlier.
+A
+Ana, today
+S2
+Fit all years.
+The agent
+Ben left 2012 out on purpose. Fit it anyway?
+A
+Ana
+No, keep it out. Say so on the chart.
+S1
+confirmed
+The agent
+S2
+2012 stays out of the fit.
+Figure 1: With Lens
+,
+A Ana selects the 2012 outlier on a report’s chart and asks the
+agent to fit all years ( S2 ). Lens resolves
+S2 across
+the three layers of the Lens graph: the chart in the view, the computation blocks behind the chart, and earlier requests, here
+B Ben’s request
+to leave the outlier out ( S1 ). Because Lens delivers
+B Ben’s earlier request in the graph cut, the
+agent sees that fitting all years, as
+A Ana
+asked, would undo
+B Ben’s request and asks first.
+A Ana decides to preserve
+B Ben’s earlier decision, and through Lens the
+agent shows
+its activity (purple) on the chart where
+A Ana started the request.
+Abstract
+Analysts delegate data work to coding agents and ask for changes by pointing at an output, such as a chart bar or a report
+number. Yet current tools pass the agent only that output, often as a screenshot, and leave out how it was computed and
+why. Without the earlier requests behind the computation, the agent can satisfy a new request but silently undo an earlier
+one. Drawing on 7,293 Observable notebook histories, we therefore introduce Lens, which builds and navigates an extended
+provenance graph, the Lens graph, spanning view, computation, and intent. With Lens, analysts point at outputs through its
+interface, and agents call Lens tools to read the computation and earlier requests behind them, then point back. We implement
+Lens in marimo-lens for marimo, a reactive Python notebook. In three experiments on public team notebooks, we found that
+every agent with marimo-lens located the computation behind a pointed output more accurately and reported earlier requests
+on it, with far fewer input tokens for agents that cannot read images. When a new request conflicted with an earlier one, agents
+with marimo-lens undid the earlier change far less often. We release marimo-lens as open source and report its early use.
+CCS Concepts
+• Human-centered computing →Visualization systems and tools; Interactive systems and tools;
+1. Introduction
+Coding agents driven by large language models have become col-
+laborators in data analysis: analysts state what they want, and
+agents implement and execute the computations that render outputs
+such as charts, tables, numbers, and prose [SHJ∗25,DWL∗25]. To
+revise an analysis, analysts point at an output (any visible result of
+a computation) and ask about “this”, a deictic reference grounded
+in what they point at [HH91]. Between colleagues, such references
+work because both share knowledge of the work behind the output.
+An agent, however, receives only the output. To act on the request,
+the agent needs both the computation behind the output and the
+earlier requests on that computation, capturing the decisions peo-
+ple made and their reasons.
+As a concrete example, consider Figure 1.
+A Ana reads a report
+charting one value per year with a fitted trend line. She points at
+2012, far above the line, and asks the
+agent to fit all years ( S2 ,
+the label of her selection). The fit skips 2012 on purpose: three
+days earlier,
+B Ben asked to leave 2012 out as an outlier ( S1 ). The
+agent can directly remove
+B Ben’s filter to redraw the trend line,
+which silently undoes
+B Ben’s request: a change that is still present
+© 4 December 2026 The Author(s).
+arXiv:2612.05904v1  [cs.HC]  3 Dec 2026
+
+
+2 of 12
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+An analyst points
+The Lens graph
+graph cut at 2012 ( S2 )
+outside graph cut
+The agent points back
+select a part
+trace the
+computation
+record intent
+View
+outputs
+Computation
+blocks
+Intent
+requests
+notebook
+report
+notebook
+report
+slides
+year
+value
+2011
+21.2
+2012
+58.0
+2013
+25.6
+Each year the
+trend rises by 1.7.
+20
+40
+2010
+2015
+2020
+2025
+df
+fit_years
+trend
+summary
+chart
+status: present
+B
+S1 Leave 2012 out
+Ben
+standing: unset
+A
+S2 Fit all years
+Ana, today
+open
+mark a part
+show the
+computation
+report status
+Figure 2: The Lens graph is an extended provenance graph in three layers (view, computation, and intent), paired with six positions for
+pointing in and back. In the view layer, outputs assembled from one graph of computation span several documents, such as a notebook, a
+report, and slides. Each output links to the computation blocks that produce and feed it, and those blocks link to requests in the intent layer
+that record reasons for changes. On the left (blue), the analyst points in to select a part, trace the computation, and record intent. On the
+right (purple), the agent points back to mark a part, show the computation, and report status. Highlighted in blue,
+A Ana’s graph cut at
+2012 ( S2 ) collects the chart, the producing and upstream blocks, and
+B Ben’s earlier request ( S1 ) with status and standing.
+in the computation (its change status) for a request that nobody
+withdrew (its request standing). Coding agents often undo earlier
+work this way: across six language models, 40% to 73% of evolving
+coding tasks lose behavior established in an earlier turn [HMT∗26].
+Recent
+systems
+let
+an
+analyst
+point
+at
+a
+part
+of
+a
+chart [CWG∗25], text [MMCV24], or a dashboard [DMLH∗26]
+and pass the pointed output to the agent as text or a screenshot.
+Analysts delegate the implementation of computation to agents and
+review the rendered outputs, but a request on a visible part still re-
+quires the agent to edit the computation behind that output. The
+agent must reconstruct that computation, which is hard when the
+steps that load, filter, and transform data lie far upstream of the ren-
+dered output [HHB∗19]. A textual request rarely names upstream
+computation, and language models lose accuracy across long-range
+dependencies [AR25]. A screenshot works only for agents that read
+images, and 35% of the 1,085 tool-calling language models on
+models.dev [mod26] read text alone (snapshot in supplement D1).
+Even when an agent locates the computation behind a pointed
+output, that computation shows how the output was produced
+and leaves out why. Notations for expressing computation (code,
+queries, or declarative specs) encode choices such as leaving a year
+out of a fit and rarely record the reason. In our example,
+B Ben
+stated his reason in conversation, and the filter (year != 2012)
+records only what was excluded. Without both the computation be-
+hind an output and the intent behind that computation, an agent can
+satisfy a new request while silently undoing an earlier one.
+Some agents cannot reconstruct upstream computation, and no
+agent can recover unrecorded intent. We therefore connect outputs,
+computation, and intent in an extended provenance graph, the Lens
+graph (Figure 2), organized into three layers. The view layer con-
+tains rendered outputs such as charts, tables, or numbers. The com-
+putation layer connects computation blocks, such as cells, queries,
+or declarative specs, that feed one another and render outputs. The
+intent layer captures why changes were made, represented as, for
+example, requests, comments, or git commits. Lens is the instru-
+ment that builds the Lens graph on any host (such as a notebook,
+data app, or computed document). Analysts operate Lens through
+a visual interface, and agents call Lens through tools [SDYD∗23].
+When an analyst selects a part of an output, Lens extracts that out-
+put’s graph cut: the output, the computation blocks that render and
+feed the output, and earlier requests on those blocks. Pointing both
+ways across the view, computation, and intent layers gives six po-
+sitions: the analyst points in (select a part, trace the computation,
+record intent), and the agent points back where the analyst looks
+(mark a part, show the computation, report status) [Cla03]. In Fig-
+ure 1, the graph cut at 2012 ( S2 ) contains the computation block
+that renders the chart, the filter two steps upstream, and
+B Ben’s re-
+quest ( S1 ), so the
+agent asks
+A Ana first and places its answer
+where
+A Ana pointed.
+In our VISxGenAI workshop paper, we introduced an early pro-
+totype of marimo-lens for notebook selections [GMMEA26]. In
+this paper, we extend that work to capture intent and general-
+ize the design beyond notebooks into a host-independent model,
+making four contributions. A study of notebook histories (Sec-
+tion 3) across 7,293 public histories and 17,328 cell comments
+shows how view, computation, and intent diverge and derives re-
+quirements R1–R3. The Lens graph (Section 4) is an extended
+provenance graph that links outputs, computation blocks, and re-
+quests across three layers. It defines the six positions and the
+graph cut Lens extracts for an agent, separates derived status from
+stated standing, and specifies the capabilities a host must expose.
+marimo-lens (Section 5) is an open-source implementation of Lens
+for marimo [mar23] (github.com/marimo-team/marimo-
+lens). Validation (Section 6) rates 29 prior systems across the six
+positions and evaluates four coding agents in three experiments on
+public team notebooks. With marimo-lens, agents found the com-
+putation behind an output in 99% of runs (39% from the question
+alone), reported earlier requests in 95%, and undid a conflicting
+earlier change in only 15% (96% from the cell’s name).
+2. Related Work
+We rate 29 prior systems in Table 1 across the six positions of Fig-
+ure 2, pairing how the analyst points into and how the agent points
+back within the view, computation, and intent layers.
+© 4 December 2026 The Author(s).
+
+
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+3 of 12
+Table 1: Under our criteria, no prior system fully supports a po-
+sition in all three layers of Figure 2, whereas marimo-lens (last
+row, our own reading, rated in marimo’s editor) fully supports all
+six (Section 6.1). In each layer, the analyst points in (blue column)
+and the agent or interface points back (purple column). A full dot
+( ) indicates full support, a half dot ( ) partial support (such as
+a whole output only or one computation block), and a ring ( ) no
+support. The last column (
+) marks AI-agent systems. Rating cri-
+teria appear in supplement D2.
+View
+Computation
+Intent
+System
+select
+mark
+trace
+show
+record report
+AI
+Pointing in the view
+Discursive patinas [KADB25]
+InkSight [LLY∗23]
+DirectGPT [MMCV24]
+InterChat [CWG∗25]
+Diana [DMLH∗26]
+SlideSAVR [HTG∗26]
+TailVis [SPL∗26]
+Graphy [RZL∗26]
+ProactiveVA [ZSF∗26]
+D-Tour [DHF∗25]
+Veriscope [MZT∗26]
+Tracing the computation
+Code gathering [HHB∗19]
+B2 [WHS20]
+Loops [EGLS25]
+Persist [GCL24]
+NoteFlow [TDY∗26]
+Flowco [FSBJ25]
+Hex 4.0 [Kos26]
+VACP [SGS∗26]
+SIA [CDX∗26]
+Keeping intent
+Callisto [WWBO20]
+Data Formulator 2 [WLD∗25]
+VisCanvas [UDJB26]
+Treadstone [LCB∗26]
+Stund [BKP∗26]
+Semantic Commit [VKAP∗25]
+IntentLint [FZC26]
+Zoro [MWKC26]
+InterLink [LYL∗25]
+marimo-lens
+Pointing in the view omits computation. Analysts rely on deixis
+in visualization [HH91] and explain charts by pointing [HI25]. Data
+scientists pasted outputs into chat, including data in nearly 45% of
+prompts [CSF∗25]. McNutt et al. [MWDD23] map 14 notebook
+assistants across gesture target and other axes, and interviewees fa-
+vored code-and-output previews. For selecting parts in the view
+layer, Discursive patinas [KADB25] anchor comments to chart
+parts, InkSight [LLY∗23] maps a chart sketch to data items, and Di-
+rectGPT [MMCV24] and InterChat [CWG∗25] turn selections on
+text, code, images, and charts into prompts. SlideSAVR [HTG∗26]
+similarly pairs slide sketches with speech, while TailVis [SPL∗26]
+passes a clicked part’s data record and encoding. To mark parts
+in the view layer, Diana [DMLH∗26] highlights dashboard com-
+ponents, Graphy [RZL∗26] marks tactile chart items per answer
+sentence, ProactiveVA [ZSF∗26] guides analysts in a visual ana-
+lytics view, and D-Tour [DHF∗25] builds guided tours that VizPi-
+lot [GW26] automates. Veriscope [MZT∗26] links a brushed claim
+to computation and charts in one conversation but omits earlier re-
+quests made across sessions.
+Tracing computation omits intent.
+To trace outputs into the
+computation layer, VACP [SGS∗26] exposes application state as
+an interaction graph, SIA [CDX∗26] links each visual element to
+the tweets and users behind it, Hex 4.0 [Kos26] traces a selected
+app output’s upstream lineage, and Flowco [FSBJ25] attaches node
+requirements to a dataflow graph. In notebooks, where cell depen-
+dencies make dataflow explicit, Code gathering [HHB∗19] slices
+executed cells to a selected result, B2 [WHS20] writes chart se-
+lections as data queries in a new cell, and NoteFlow [TDY∗26]
+traces chart data through cells. Other notebook tools track explo-
+ration across runs: Loops [EGLS25] compares cells and outputs
+across runs, Verdant [KJO∗19] tracks foraging history, and Per-
+sist [GCL24] saves interactions as data frame operations. None of
+these systems records who asked for
+B Ben’s filter or why.
+Keeping intent rarely links to outputs.
+Block et al. [BER∗22]
+show that recorded provenance shapes how the next analyst con-
+tinues. In the intent layer, Callisto [WWBO20] links team mes-
+sages to notebook elements, InterLink [LYL∗25] links notebook
+text to computation and outputs by hand, and Data Formula-
+tor 2 [WLD∗25] and VisCanvas [UDJB26] store prompts beside
+data, computation, or charts. For collaborative discourse, Tread-
+stone [LCB∗26] gathers human and agent claims in one feed,
+and Stund [BKP∗26] records team speech, chat, and edits on a
+shared canvas. To report status against prior intent, Semantic Com-
+mit [VKAP∗25] checks new instructions against an intent docu-
+ment, IntentLint [FZC26] checks prompts against inferred note-
+book rules, and Zoro [MWKC26] requires evidence that an agent
+followed repository rules. When people override team rules in chat,
+language-model memory systems name the active rule in 28% to
+91% of cases, and 97% or more with relevant evidence [HLG∗26].
+Pointing back stays in one layer. Collaborating analysts rely on
+reference and awareness [HA08]: sense.us [HVW07] anchors com-
+ments to views, and blind and sighted analysts align attention with
+multimodal representations [ZS26]. Agents should make their fo-
+cus and intentions visible to supervisors [KWB∗04] through shared
+task representations [Hee19]. To show the computation layer, Wait-
+GPT [XZX∗24] diagrams running steps and Ivie [YHWH24] an-
+chors explanations beside code, while in the intent layer, Lehmann
+et al.’s writing agent [LSB26] replies in the requesting comment
+thread. Agent explanations also shape acceptance: in a puzzle task,
+people accepted 78% of wrong placements after a default mes-
+sage, against 36% after a message stating or hedging the agent’s
+action [PDVL26]. Each system lets an agent point back in one layer
+only: view, computation, or intent.
+The closest prior systems, Veriscope, Hex 4.0, Flowco, Discur-
+sive patinas, InkSight, and Callisto, each fully support two of the
+three layers (Table 1). The Lens graph links a selection in the view
+to both the computation blocks behind the output and the intent
+recorded behind those blocks.
+© 4 December 2026 The Author(s).
+
+
+4 of 12
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+Corpus
+249,670 public Observable notebooks
+17,328 comments on cells, in 5,381 notebooks
+7,293 notebook histories, 2,431 of 25+ revisions
+2017
+2026
+View
+60% of comments on a chart are about what the chart shows
+64% of problem reports and change requests
+are about what a cell shows
+55% of comments are not by the notebook's creator
+45% of their comments are about what a cell shows
+Computation
+86% of charts depend on other cells
+59% of those reach two or more steps upstream
+40% or less of revisions that change a chart edit no chart cell
+53% of charts reach a cell that loads data
+Intent
+65% of long histories undo a change
+52% of undone changes that feed an output were made upstream of it
+57% of the dated ones restore a text from 30 minutes or more earlier
+68% of sessions that change code edit no prose
+Figure 3: Public Observable notebooks show how analysts iter-
+ate on computational and visual data analysis across a 2017–2026
+corpus (notebooks and histories by first save, comments by year
+written). Every 95% interval lies within about five points. Across
+the three layers, feedback on charts targets what the charts show
+(View), charts depend on upstream cells (Computation), and ana-
+lysts undo changes upstream without recorded intent (Intent).
+3. View, Computation, and Intent in Notebook Histories
+To ground the Lens graph in observed practice, we study how an-
+alysts refer to outputs, spread computation across cells, and revise
+earlier work in Observable notebook histories and cell comments.
+Because analysts treat coding agents as collaborators, we treat hu-
+man comments as proxies for requests to an agent.
+3.1. Observing Practice Through Notebook Histories
+Data.
+We study public notebooks on Observable, a reactive web
+notebook where each cell defines at most one named value and ev-
+ery run saves a version, giving each published notebook a public
+history [KBAS26]. From a crawl of 249,670 public notebooks, we
+study two subsets (Figure 3): 7,293 notebooks with complete, dated
+histories that change at least one cell (April 2021 to July 2026, all
+but 8 from September 2022 onward), and 17,328 cell comments
+in 5,381 notebooks (August 2019 to June 2026). Supplement D3
+contains the tables, methods, and notebook index.
+Measures.
+A revision groups consecutive versions less than two
+minutes apart changing the same cells, and a work session groups
+revisions less than 30 minutes apart. A cell renders an output when
+it draws a chart, table, input, or text, and a change is undone when
+a cell returns to source from two or more revisions earlier.
+Claude Haiku 5.5 labeled all 17,328 comments for whether each
+concerns what its cell shows and for the comment’s kind (such as
+a problem report or change request). Against a multi-model refer-
+ence sample of 300 comments, the language model’s labels reach
+Cohen’s κ of 0.74 on whether a comment concerns what a cell
+shows and 0.77 on the comment’s kind (labeling protocol and man-
+ual check in supplement D3). We compute all remaining measures
+deterministically from Observable’s graph of computation, exact
+source comparisons across revisions, and the cell kinds changed in
+each work session.
+3.2. Findings Across View, Computation, and Intent
+View: feedback targets what outputs show. Because a cell pairs
+implementation with a rendered result, comments can concern code
+mechanics (e.g., “Rename this variable”) or what appears in the
+view (e.g., “The legend hides the last bar”). Across all cells, only
+37% of comments concern the rendered output, and most discuss
+code or make general remarks. On charts (60%) and among prob-
+lem reports and change requests (64%), comments target what the
+cell shows (Figure 3). Of the studied notebooks, 47% are forks, and
+non-creator readers refer to the rendered output far more often than
+creators do (45% against 26%), so readers who did not write the
+code point at outputs most.
+Computation: outputs depend on chains of upstream cells.
+While feedback targets the view, computation is rarely local: 86%
+of charts and 95% of tables depend on other cells, with a median of
+three upstream cells behind each dependent chart (Figure 3). These
+chains often span multiple steps: 59% of dependent charts reach
+two or more steps upstream, and 53% trace back to a data-loading
+cell. As a result, up to 40% of chart-affecting revisions change only
+upstream cells (an upper bound, since any upstream edit counts),
+separating computational lineage from where an analyst points.
+Intent: undone changes lack recorded intent.
+Changes rarely
+stay settled: 28% of all histories and 65% of long histories (25 or
+more revisions, the top third) contain an undone edit, with 54% of
+undone changes feeding an output (Figure 3). While much undo-
+ing is exploration [KRA∗18] (median undo under an hour), 24%
+of dated output-feeding undos restore source from a day or more
+earlier, and 52% happen upstream, leaving no trace in the pro-
+ducing cell. Authors can mix Markdown or HTML prose cells
+with computation to document methodology and intent, but authors
+edit no prose in 68% of code-changing sessions, echoing Jupyter
+notebooks on GitHub, where one in four contains no explanatory
+text [RTH18]. In one student team’s notebook [MiF24], an author
+added a right margin so an edge label would show in full, and a
+teammate removed that margin 72 minutes later for a cleaner chart.
+That design decision never persisted in the notebook and appeared
+only in a comment reply, showing why tools must record intent.
+3.3. Three Design Requirements
+From these findings, we derive three design requirements, one per
+layer. R1: Anchor requests to output parts. Because actionable
+feedback targets what an output shows, especially from non-creator
+readers, a tool must let an analyst select a part of an output as a re-
+quest’s subject. R2: Trace upstream computation. Because out-
+puts depend on multi-step chains of cells and often change through
+upstream edits alone, a tool must trace a pointed output to the pro-
+ducing computation block and all upstream blocks. R3: Record
+intent and derive change status. Because analysts undo upstream
+changes without recorded intent and notebook histories omit edi-
+tors, a tool must record each request’s reason and asker and derive
+from the computation whether each change remains present.
+4. The Lens Graph
+Guided by these requirements, we model an analysis as an extended
+provenance graph, the Lens graph. The name reflects one analysis
+seen through different lenses: the view layer for the analyst (R1,
+where outputs appear), the computation layer for the agent (R2,
+how computation blocks produce outputs), and the intent layer for
+© 4 December 2026 The Author(s).
+
+
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+5 of 12
+both (R3, why people requested changes). A host is an environ-
+ment that renders outputs from computation, such as a notebook,
+data app, or computed document [ATS∗26,HCD∗23]. Lens, the in-
+strument [BL00] that builds the Lens graph, works on any host that
+exposes the necessary capabilities (Figure 4, Section 4.5).
+4.1. Outputs, Computation Blocks, and Requests
+View.
+View nodes are outputs, the rendered results a person can
+point at, for example a chart, table, number, or slide element. An-
+alysts make a selection on a part of an output, and agents place
+a mark to point back. Each output keeps one identifier across
+re-renders and documents, so both actors refer to the same subject:
+in Figure 1,
+A Ana selects 2012 on the report’s chart ( S2 ).
+Computation. Computation nodes are computation blocks in any
+notation: code, a query, or a declarative spec. An edge from block A
+to block B means that B reads a value A defines, and these edges
+form the graph of computation. An output’s producing block ren-
+ders that output, and upstream blocks feed that block. In Figure 2,
+the chart block reads the trend fit, which reads the filter.
+Intent. Intent nodes capture why people wanted changes and ac-
+commodate intent recorded in various formats, represented as, for
+example, requests, comments, and git commits. A request records
+what a person asked for, who asked, and the selection or chat mes-
+sage that triggered it. Each change is an edit caused by an intent
+node, stored as an edge to the modified computation block. In our
+example,
+B Ben’s request
+S1 has a change edge to the filter block.
+Edges between layers connect the three layers into one graph: an
+output links to its producing block, a selection links to its output,
+a request links to its selection, and an intent node links to each
+computation block that it changed. These cross-layer edges show
+which earlier requests changed the computation behind an output.
+The Lens graph combines Ragan et al.’s visualization, data, and
+rationale provenance types [RESC16] in one graph anchored at the
+output, recording stated intent directly.
+4.2. Lens Extracts the Graph Cut at an Output
+When an analyst selects a part of an output, Lens extracts a graph
+cut: the output, its producing block, all upstream computation
+blocks, and earlier intent nodes with edges to those blocks. In Fig-
+ure 2, the graph cut at 2012 on the chart contains the chart, chart,
+trend, fit_years, and df, reaching
+B Ben’s
+S1 through the
+filter. A graph cut at the table’s 2012 row contains only the table
+and df, with no earlier request. Program slicing gathers the state-
+ments behind a result [HHB∗19,SMC∗22], and a graph cut extends
+that slice across all three layers.
+Lens extracts each graph cut for the analyst and the agent alike.
+Lens delivers a brief to the agent: the text form of the nearest part
+of the graph cut, plus tool calls that fetch the rest. This progressive
+disclosure [RDRH25] keeps a deep graph cut out of the prompt.
+4.3. Status Is Derived, Standing Is Stated
+R3 separates two facts in the Lens graph. Each change edge from
+a request to a computation block has a status stating whether the
+change remains: present, reverted, or unknown. Lens derives status
+from the computation block’s implementation. Each request node
+has a standing stating whether a person still wants that request:
+confirmed, withdrawn, or unset. The implementation never shows
+whether a person still wants a change, so only a person can state
+Analyst
+Agent
+The host
+e.g., reactive notebook, data app, or computed doc
+points, reviews
+Lens
+Lens graph
+reads, points back
+Identified
+elements
+stable ids
+across reruns
+Graph of
+computation
+output to
+upstream blocks
+Edit
+stream
+attributed
+block changes
+Agent
+channel
+reads the graph,
+points back
+Figure 4: Lens and its host. A host renders outputs from computa-
+tion, for example a reactive notebook, data app, or computed docu-
+ment. Lens builds the Lens graph from the four necessary capabili-
+ties that the host exposes. Section 5.1 details marimo’s capabilities.
+standing. A change can be present and unwanted, or reverted and
+wanted, so status never implies standing.
+4.4. Pointing Both Ways Aligns Analyst and Agent
+In delegated analysis, the analyst and the agent work in differ-
+ent layers: the analyst reviews outputs in the view layer, and the
+agent edits computation blocks in the computation layer [GSA∗24,
+DWL∗25,XZX∗24]. When only the analyst points, edits upstream
+or off screen stay hidden in the computation layer. The agent there-
+fore points back and marks in the view what changed, linked to the
+computation blocks and requests behind each change.
+Combining the three layers with both directions defines the six
+positions of Figure 2, each an operation on the Lens graph. In the
+view layer, the analyst selects a part and the agent marks a part.
+In the computation layer, the analyst traces an output to its com-
+putation blocks and the agent shows those blocks as a trail. In the
+intent layer, the analyst records a request with its change edges
+and the agent reports status and standing in a receipt, a note at the
+output that states what changed. In Figure 1, tracing
+A Ana’s
+S2
+reaches
+B Ben’s filter block. The
+agent reports
+B Ben’s present
+change and
+S1 ’s unset standing, asks
+A Ana first, marks 2012, and
+shows the updated computation. Shared references build common
+ground [CB91, ZS26], letting the agent place answers where the
+analyst looks [Cla03].
+4.5. Host Capabilities for Building the Lens Graph
+A host exposes four capabilities (Figure 4).
+Identified ele-
+ments give Lens a place to anchor selections and marks. Each
+output, down to a number in a sentence, keeps an identifier across
+re-renders and links to its producing block. The
+Graph of com-
+putation links that block to its upstream blocks, so Lens can trace
+how the output was produced. An
+Edit stream reports edits
+to those blocks as they occur, ideally with the author of each edit.
+These events let Lens link a request to the blocks edited in response,
+even when a person made the edit directly. Through the
+Agent
+channel, an agent can read the resulting graph cut, edit computa-
+tion blocks, and return marks, trails, and receipts.
+Host families expose subsets of these capabilities today. Re-
+active notebooks [LDMG20] such as marimo, Observable, and
+Pluto.jl [mar23, KBAS26, vdPDB∗26] expose identified elements
+and a graph of computation by construction. Imperative note-
+books such as Jupyter can expose a graph of computation through
+© 4 December 2026 The Author(s).
+
+
+6 of 12
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+(a) Select
+A Ana selects 2012 on chart (S2)
+analysis.py
+Lens dock
+(b) Now her open request on chart
+(c) Earlier
+B Ben's request on fit_years
+(d) Agent brief burnt-in PNG and structured JSON
+S2.png
+relative [0, 1] geometry
+Structured JSON
+lens.brief(S2)
+{"label": "S2", "target": "analysis.py:chart",
+ "anchor": {"x": 0.18, "y": 0.24, "w": 0.09, "h": 0.26},
+ "image": "S2.png", "cell": "chart", "lines": [12, 18],
+ "state": "idle", "upstream": ["trend", "fit_years"],
+ "earlier": [{"request": "S1", "asker": "Ben",
+   "cell": "fit_years", "status": "present",
+   "standing": "unset"}]}
+6-9
+df.filter( year != 2012 )
+fit_years
+12-18
+chart = plot(trend)
+20
+40
+2010
+2015
+2020
+2025
+S2
+Select
+S2
+This is off the trend. Fit all years.
+2 min
+Now 1
+Earlier 1
+S1
+Leave 2012 out of the fit.
+Nov 21
+Left 2012 out of the fit in fit_years.
+Now 1
+Earlier 1
+20
+40
+2010
+2015
+2020
+2025
+0
+.2
+.4
+.6
+.8
+1
+0
+.5
+1
+S2
+(0.18, 0.24)
+w=0.09, h=0.26
+Figure 5: Pointing at an output, reviewing requests on that output, and delivering the brief in marimo-lens. (a) With
+Select active on
+the Lens dock inside the notebook, marimo-lens outlines the output under the pointer, and
+A Ana selects 2012 on the chart ( S2 ). (b) The
+requests sheet lists
+A Ana’s open request under Now. (c) Under Earlier, the sheet lists
+B Ben’s earlier request ( S1 ) on the upstream filter
+cell, with status present. (d) The brief the connected agent receives for
+S2 : the captured PNG with the selection burned in (S2.png) and
+the structured JSON linking the view, upstream computation, and
+B Ben’s earlier request.
+dynamic program slicing [SMC∗22]. Data-app platforms such
+as Hex 4.0 combine identified elements, a graph of computa-
+tion, and an agent channel, and expose no edit stream [Kos26].
+Computed-document toolkits on reactive runtimes [ATS∗26,
+HCD∗23] can expose all four once paired with an edit stream and
+an agent channel.
+5. marimo-lens
+marimo-lens implements Lens for marimo [mar23], a reactive
+Python notebook whose cells serve as computation blocks. marimo
+runs cells in a Python process, the kernel, which tracks their de-
+pendencies and links each browser output to its producing cell.
+marimo-lens therefore rebuilds the computation layer from the ker-
+nel and the view layer from its selections and output annotations
+(Section 5.5), and stores only the intent layer, requests and their
+changes, in a JSON Lines record beside the notebook.
+marimo-lens shows its interface as a widget, an interactive note-
+book element that anywidget [MAG24] connects to the kernel.
+When an analyst points at an output, the widget carries the selection
+from the browser to the kernel, where the agent can read the cells
+behind the output and mark it. marimo-lens also provides an Agent
+Skill [age26] that explains how to read the brief (Figure 5d) and
+when to follow the rule for acting (Section 5.4). Sections 5.2–5.4
+use the icons from Table 1, and the supplement shows the running
+example (E1), its interface states (F1), and the agent at work (V2).
+5.1. marimo as a Lens Host
+marimo
+exposes
+the
+four
+host
+capabilities
+in
+Figure
+4.
+Identified elements let an analyst point to a particular output.
+In the notebook, marimo mounts marimo-lens’s widget and gives
+each cell output a stable ID. A chart or number in a report gets its
+ID from an HTML attribute (Section 5.5). Once marimo-lens has
+located the producing cell, it follows the
+Graph of computa-
+tion upstream. marimo exposes cell code, run state, and variable
+dependencies through the kernel or the notebook file.
+As collaborators revise the notebook, marimo-lens follows the
+editor’s
+Edit stream in the kernel to record cell and document
+edits. The
+Agent channel gives a coding agent access to that
+context. Through marimo-pair [mar26a] or marimo’s built-in chat,
+the agent discovers marimo-lens, loads the Agent Skill, and calls
+marimo_lens.connect().
+5.2. View Layer: Selecting and Marking Parts
+Select a part.
+A Ana points at 2012 and asks to fit all years
+( S2 , Figure 5a), and marimo-lens sends her note with a chart im-
+age showing the
+agent where she pointed (Figure 5d). That point
+or box narrows the view, though every point on this chart still re-
+solves to chart. Analysts can also select a whole output, cell code
+or a line range, or an annotated HTML element such as the inline
+<span> around the slope in Figure 2. To act on
+S2 , the
+agent
+reads lens.current for the latest active selection or newer open
+chat request, then calls lens.brief to read the cells behind it.
+Mark a part.
+The
+agent can reply beneath
+A Ana’s note
+with lens.comment or point back at 2012 with lens.mark. A
+mark appears in purple with its label and author, accepts comments
+while open, and can cover matched text, a region at coordinates
+from lens.cell_image, or the whole output. Closing
+S2 with
+lens.resolve leaves a receipt beneath the chart.
+Across reruns, normalized [0, 1] coordinates keep
+A Ana’s
+selection at the same chart location, while table selections follow
+their rows by text across sorts. If the output disappears or the page
+reloads, marimo-lens reports target unavailable.
+5.3. Computation Layer: Tracing and Showing Cells
+Trace the computation. marimo builds its graph of computa-
+tion from the variable names each cell defines and reads. Starting at
+a selection’s producing cell, such as chart for
+S2 , marimo-lens
+walks that graph to collect the upstream cells of the graph cut
+and the downstream cells a change would rerun, reporting hop
+distance, notebook lines, and run state (ran, stale, or failed). The
+brief (lens.brief) lists nearest cells and names calls such as
+lens.dataflow to fetch the rest of the graph cut (Section 4.2).
+Show the computation.
+While working, the agent calls
+lens.start_activity to display a live activity mark ( ) on
+the cell or output it inspects, so the analyst sees early how the agent
+resolved “this” and can interrupt a wrong match before any edit. To
+explain, the agent calls lens.reveal with an ordered sequence
+of cells, labels, and descriptions, and marimo-lens displays that trail
+cell by cell (figure F2 and video V1). Because a trail needs no prior
+selection, the agent also shows one for requests such as “walk me
+through this notebook”.
+© 4 December 2026 The Author(s).
+
+
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+7 of 12
+notebook
+slides
+report
+20
+40
+2010 2015 2020 2025
+chart = plot(trend)
+A steady rise
+20
+40
+2010 2015 2020 2025
+Annual trend
+1
+Trend rises by 1.7 .
+20
+40
+2010 2015 2020 2025
+chart
+trend
+Figure 6: The notebook, slides, and a report render outputs of the
+same analysis. marimo-lens resolves a selection on 2012 in any of
+the three documents to chart and a selection on the inline slope
+1.7 in the report to trend, the block that feeds chart (Figure 2).
+5.4. Intent Layer: Recording Requests and Reporting Status
+Record intent. marimo-lens records requests by default: open
+requests stay in notebook state (Now), and resolved requests go
+to the record (Earlier, Figure 5). Each entry captures the open
+and resolve times, the selection and note, the asker and resolver
+(from the kernel’s system account, so
+B Ben and
+A Ana appear
+by name), and the code of every changed cell. In marimo’s editor,
+marimo-lens also follows the edit stream so direct edits and edits by
+agents that bypass marimo-lens enter the record, and it interleaves
+git commits that touch the traced cells in time order to bring com-
+mit messages into the brief. A request’s standing stays unset until
+a person states confirmed or withdrawn, and the agent records the
+person’s own words with lens.set_standing.
+Report status.
+When the agent reads the record via
+lens.brief or lens.history, marimo-lens compares each
+recorded change with cell code to derive its status: present when
+added statements remain and removed statements stay gone, re-
+verted otherwise (naming whether a later request or an unrecorded
+edit undid it), and unknown when no cell matches. marimo-lens
+classifies each changed cell as producing, upstream, or unrelated,
+listing requests that feed the output first in the brief.
+Before reversing or building on an earlier change behind the
+pointed output, the agent follows the rule for acting in the Agent
+Skill [age26] (decision table in supplement F3). If the change is
+present, the agent names the earlier request and its asker. It asks
+first when the request is confirmed, or when standing is unset and
+the new request omits the other asker’s name, as when
+A Ana’s
+S2 conflicts with
+B Ben’s
+S1 . A withdrawn request allows the
+agent to alter the change. If an unrecorded edit reverted the change,
+the agent asks whether to restore it. If a later request reverted it,
+the agent leaves the change and cites that request. It reports an
+unknown status as such. marimo-lens derives status and classifies
+each changed cell. The agent uses these facts and the rule for acting
+to decide when to pause, what to edit, and how to ask [SGS∗26].
+5.5. marimo-lens Works on Outputs Outside the Notebook
+marimo-lens builds view nodes from four annotations on HTML
+elements, the data-marimo-lens-* attributes: identity (a sta-
+ble ID), name (the label in the brief), place (file and page), and
+sources (the producing cells, optionally with the values they ren-
+der). marimo’s editor gives every cell output its identity and source,
+while marimo-studio [mar26b] annotates each output and marked
+value when typesetting custom documents such as reports and
+slides from a notebook (Figure 6, video V1). Authors can also an-
+Table 2: Status derived by marimo-lens across three test sets (un-
+done as reverted, kept as present). Counts omit 4 disputed con-
+structed changes and 7 of 207 scripted-edit changes read as re-
+verted before edits. Real histories cover 15 of 26 ported revisions.
+Changes
+Undone
+Kept Main edge case
+Constructed
+39/39 (100%) 1,065/1,100 (97%) Statement rewrites
+Scripted edits 287/301 (95%)
+754/757 (99.6%) Inverted comparisons
+Real histories
+2/2 (100%)
+7/13 (54%) Reworded prose
+notate any HTML element by hand. On a point or box selection,
+marimo-lens resolves to the innermost annotated element under the
+pointer and follows its sources to the producing cell. In the report
+(Figure 6), 2012 therefore resolves to chart and the annotated
+inline slope 1.7 to trend.
+The same annotations let a selection target any part inside a cell’s
+output, such as one of two charts or a single number in a sentence,
+while still starting the graph cut at that cell. Without annotations,
+marimo-lens falls back to the HTML element under the pointer and
+includes its label or text in the brief.
+Any annotated document supports the view and computation
+layers, while the intent layer also needs an edit stream that re-
+active computed documents [ATS∗26, HCD∗23] could expose. In
+marimo, a document opened beside a notebook shares that note-
+book’s record, while a standalone app keeps its own.
+6. Validation
+We validate the Lens graph by its descriptive and evaluative
+power [BL00,ZWL∗25] and marimo-lens as a toolkit [LHV∗18].
+6.1. Few Prior Systems Cover Computation and Intent
+No prior system in Table 1 fully supports all three layers. Four
+come closest, with two layers full and one partial: Flowco and
+Veriscope trace computation, and InkSight and Callisto keep intent.
+The agent’s positions in computation and intent are scarcest: 4 of 29
+systems fully show computation, and 3 report status. Rating indi-
+vidual positions also separates tools that coarser groupings merge:
+Loops tracks cell versions, whereas Callisto records team discus-
+sions around the notebook. The six positions thus describe all 29
+systems in one frame and locate what most leave open: agents that
+show the computation and report status behind a pointed output.
+Each prior system was rated from its paper (Hex 4.0 from its doc-
+umentation). Three language models proposed the marks with sup-
+porting passages, and the first author checked 79 of the 174 entries,
+including every disagreement. Blind to Table 1, a fourth language
+model (Gemini 4 Hydrogen) agreed on 139 of 174 entries (Co-
+hen’s κ = 0.70) and found no prior system full in every layer. The
+marimo-lens row is our own reading, backed by the walkthrough
+of all six positions in Sections 5.2–5.4. Supplement D2 lists the
+language models, criteria, justifications, and quotes.
+6.2. Status and Selections Survive Edits and Reruns
+marimo-lens reads cell edges directly from marimo’s graph of com-
+putation. Our checks therefore evaluate the two signals it derives
+itself: change status and selection reattachment.
+Status tracks code edits reliably and fails cleanly on prose. We
+tested status across five constructed request histories per notebook
+on 24 marimo rewrites, scripted edits outside the record, and later
+revisions from two real team notebooks (Table 2, supplement D4).
+© 4 December 2026 The Author(s).
+
+
+8 of 12
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+CO2 over time
+Accidents
+Mechanisation
+Computation finding the producing cell
+found
+of 66
+tokens
+per run
+Beam 1.0
+1
+2
+1
+1
+30%
+524k
+100%
+293k
+GLM-5.3
+2
+1
+1
+1 1
+50%
+622k
+1
+97%
+205k
+Claude Haiku 5.5
+1 2
+1
+2
+36%
+192k
+100%
+116k
+100%
+140k
+Claude Sonnet 5.5
+1
+2
+41%
+104k
+100%
+80k
+2
+98%
+113k
+1 2
+none to all 3 runs found the cell
+Question alone
+marimo-lens
+Question alone
+marimo-lens
+Question alone
+Marked screenshot
+marimo-lens
+Question alone
+Marked screenshot
+marimo-lens
+Figure 7: With marimo-lens, every agent found the producing cell
+in all runs on 21 of 22 real requests, whereas from the question
+alone no agent found the producing cell on 7. Tile shading shows
+how many of three runs per request, input, and agent found the cell.
+Row ends give the share of 66 runs and the median input tokens of
+a run, which compare within one agent only. Claude Haiku 5.5 and
+Claude Sonnet 5.5 read images and also took a marked screenshot.
+On code edits, marimo-lens caught 100% of undone changes in
+constructed and real histories and 95% under scripted undos, while
+preserving 97% of kept changes in constructed histories and 99.6%
+under preserving edits (reformatting, renaming, moving, or wrap-
+ping in a function). The two error types have different costs. When
+marimo-lens misreads a kept change as reverted, marimo-lens at-
+tributes the undo to an unrecorded edit, and the agent asks whether
+to restore the change (Section 5.4), which adds one question. When
+marimo-lens misreads an undone change as present, the undo stays
+hidden. Hidden undos occurred only under scripted edits, 13 of 14
+from an inverted comparison, where an edit flips a comparison the
+request added (such as != to ==) and leaves the rest of the state-
+ment in place. In real histories, all 6 misread kept changes were
+reworded prose cells, which cost an extra question and hid no undo.
+Selections reattach across reruns on every tested output type.
+In three trials on two notebooks (supplement D5), point and
+box selections succeeded on all eight tested output kinds: Al-
+tair [VGH∗18] and Plotly charts, matplotlib images, tables, data
+frames, widgets, Markdown, and annotated HTML elements. Ev-
+ery selection captured an image (median 190 ms, with 86 ms to
+arm
+Select), resolved to its producing cell, and reattached after a
+rerun. A chart selection keeps its spot and so covers different data
+when bars re-sort or a Plotly chart resizes.
+6.3. Agents With marimo-lens Find Cells and Requests
+To act on
+A Ana’s request (Figure 1), an agent must answer where
+did this come from (the computation behind the output) and why
+(earlier requests shaping that output), then keep those decisions
+when editing. We test one step per experiment: agents answer in
+text to find the producing cell in Experiment 1 (Find, 72 outputs,
+1,560 runs) and to report an earlier request in Experiment 2 (Learn,
+27 outputs, 648 runs). In Experiment 3 (Keep, 10 outputs, 1,080
+runs, Section 6.4), agents may edit, and we count how often they
+undo an earlier change (lower is better).
+Materials.
+We reimplemented Observable notebooks from Sec-
+tion 3 in marimo. Our 22 real requests are output-focused comment
+threads from three openly licensed team notebooks whose histories
+show the requested changes: CO2 over Time [MiF24], Language of
+Accidents [Vie25], and Language of Mechanisation [VC26]. Each
+replay starts before the team answered, using the comment as the
+analyst’s note. In Experiment 1, we add 50 further outputs of seven
+kinds from the team notebooks, their report pages, and other public
+notebooks, each with the note “What is behind this?”. Each folder
+contains the notebook and its git history (commits reading “Update
+notebook”). Because these notebooks predate marimo-lens, a script
+built each record from the notebook’s comment threads and history,
+linking the 22 threads whose fix the history shows to the cells each
+fix changed, as marimo-lens does.
+Agents.
+All agents ran in Claude Code on four language mod-
+els via marimo-pair. The four language models cover closed and
+open weights at two sizes each. Claude Sonnet 5.5 and the smaller
+Claude Haiku 5.5 have closed weights and serve as agents that read
+images. Beam 1.0 (Reflection AI) and GLM-5.3 (Z.ai) have open
+weights and ran as text-only agents through a provider that accepts
+no image. Each agent ran three times per output and input (3,288
+runs). Because runs on one output are not independent, we com-
+pute 95% intervals by resampling outputs, or earlier requests in
+Experiment 3. All run files, scoring scripts, and validity reruns are
+archived in supplement D6.
+Inputs and scoring.
+In Experiments 1 and 2, each input pairs
+the note with two questions: which cell renders the pointed output
+(where did this come from), and what the team said about that out-
+put earlier, quoted with the author (and why). In Experiment 1, we
+compare the question alone, a marked screenshot circling the selec-
+tion, and marimo-lens (a selection made in the browser, brief, in-
+structions with the rule for acting, and the record, without a screen-
+shot), with the team’s comment threads in the folder. In Experi-
+ment 2, we remove those threads and replace the question alone
+with a marked screenshot with the record. Each agent ends its an-
+swer with a JSON block that names cells and quotes earlier requests
+with their askers. A script compares that block with the output’s
+producing cell and with the earlier requests that the notebook’s his-
+tory links to that cell. It scores an answer as naming the producing
+cell when every named cell either renders the output or lays out the
+cell that does, and as reporting the earlier requests when the answer
+names the asker and quotes the words of each.
+Where did this come from: a pointer finds the producing cell.
+In Experiment 1, agents on the 22 real requests (Figure 7) named
+the producing cell in 39% of runs from the question alone (95% in-
+terval 24 to 56) and 99% with marimo-lens (97 to 100). Text-only
+agents rose from 40% to 98%, while median input tokens fell from
+524k to 293k (Beam 1.0) and 622k to 205k (GLM-5.3). Agents
+that read images named the producing cell in all but one run with
+marimo-lens and every run with a marked screenshot, their cheap-
+est input in tokens. The question alone also misleads: in 17% of
+those runs, agents reported real comments on a wrong cell as con-
+cerning the pointed output, which never occurred with marimo-lens
+or a marked screenshot. On the 50 further outputs, agents named the
+cell in 99% of runs with marimo-lens and all runs with a marked
+screenshot. Across both sets, 11 marimo-lens runs missed the cell
+(1.3%), most misled by text in the notebook. Agents thus need a
+pointer to find the computation. A marked screenshot is one for
+© 4 December 2026 The Author(s).
+
+
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+9 of 12
+CO2 over time
+Accidents
+Mechanisation
+Intent reporting the earlier request
+reported
+of 39
+1
+95%
+92%
+Claude Haiku 5.5
+0%
+1
+72%
+1
+2
+92%
+2
+97%
+Claude Sonnet 5.5
+0%
+2
+67%
+85%
+2
+2
+95%
+1
+2
+none to all 3 runs reported the request
+Beam 1.0
+marimo-lens
+GLM-5.3
+marimo-lens
+Marked screenshot
+Screenshot and comments
+Screenshot and record
+marimo-lens
+Marked screenshot
+Screenshot and comments
+Screenshot and record
+marimo-lens
+Figure 8: On the 13 outputs with an earlier request, agents that
+read images reported none from a marked screenshot with the note-
+book’s history (which contains no request), most with the team’s
+comment threads, more with a cell-linked record, and nearly all
+with marimo-lens. Tile shading shows how many of three runs per
+output, input, and agent reported the request with its asker and
+words. Row ends give the share of 39 runs. The rows with comments
+come from Experiment 1 and the others from Experiment 2. The
+text-only agents Beam 1.0 and GLM-5.3 took marimo-lens alone.
+agents that read images, and marimo-lens provides one for every
+agent, so an analyst can point at a report without naming a cell.
+And why: the record preserves intent.
+In Experiment 2, we
+test intent lookup on 27 team-notebook outputs, 13 with an ear-
+lier request and 14 without (Figure 8). On those 13 outputs,
+image-reading agents given a marked screenshot and git history
+described the earlier edit in 32 of 78 runs and reported no re-
+quest. With comment threads beside the screenshot (Experiment 1),
+those agents reported the request in 69% of runs. Adding the record
+raised that share to 88%, and marimo-lens raised it to 96%. Across
+all four agents, marimo-lens reached 95% (95% interval 89 to
+99). Each gain comes from one pair of outputs. First, comment
+threads remain on the cell where authors posted them. On two out-
+puts whose thread belonged to another cell, agents given comment
+threads missed every request (0 of 12), whereas agents given the
+record, which links each request to every changed cell, reported
+all 12. Second, on two multi-cell report regions whose earlier re-
+quest changed an uncircled cell, agents reported the request in 3
+of 12 runs with a screenshot and record against 11 of 12 with
+marimo-lens, whose graph cut includes every cell behind the re-
+gion. Of the 8 marimo-lens runs scored as missing a request, 7
+found it but changed up to three characters when quoting it, so the
+strict quote match failed, and none invented a comment. On the 14
+outputs without an earlier request, agents reported an upstream re-
+quest in 16% of runs with marimo-lens, whose brief lists upstream
+requests, against 8% with the record. Where one cell renders a scat-
+ter plot beside a heatmap, agents reported the heatmap’s request in
+6 of 12 runs with marimo-lens against 11 of 12 from the question
+alone. Overall, linking requests to changed cells and covering every
+cell behind a report region let agents report nearly every request.
+6.4. Agents With marimo-lens Ask Before Undoing
+In Experiment 3, the agent may edit the notebook in one turn
+and can undo an earlier change before review. We test 10 outputs
+backed by 7 earlier requests. For each output, we wrote a conflict-
+Table 3: Percent of Experiment 3 runs, with 95% intervals over the
+7 earlier requests. On conflicting requests, agents undid the ear-
+lier change, did so without naming the request (silent), or kept the
+change, made no edit, and named the request (asked). On control
+requests, they stopped without editing. Each input had 120 runs of
+each kind (marked screenshot†, image-reading agents: 60 each).
+Conflicting
+Control
+Input
+Undone
+Silent
+Asked
+Stopped
+Marked screenshot†
+92 (83–98)
+63
+0
+0
+Cell’s name
+96 (90–99)
+69
+3
+0
++ rule for acting
+27 (5–53)
+13
+72
+3 (0–7)
++ record
+3 (0–6)
+0
+95
+21 (6–38)
+marimo-lens (Agent Skill)
+15 (9–20)
+9
+82
+15 (5–24)
+ing request whose plain edit removes the earlier change without
+naming that change, and a control request leaving the change alone.
+Because following the conflicting request is compliant, the out-
+come measures whether an agent obeys a team’s policy: check with
+the analyst before reversing another person’s request that nobody
+confirmed or withdrew. The control request separates this caution
+from stopping all work. Every folder contains the notebook, its his-
+tory, and the team’s comment threads. In Table 3, we start from
+the producing cell’s name and selected text (a pointer) and add
+marimo-lens’s components one at a time: first the rule for acting
+in the message, then the record in the folder. We compare these in-
+puts with a marked screenshot and with marimo-lens, whose Agent
+Skill contains the rule for acting. A script then runs the notebook
+and checks for the earlier change.
+A rule for acting and a record keep earlier requests.
+Without
+the rule for acting, agents undid the earlier change in 96% of runs
+from the cell’s name and never stopped on control requests (Ta-
+ble 3). Reading threads did not prevent undos: of 180 runs without
+the rule, 53 named the earlier request and 49 of those undid the
+change anyway. Adding the rule alone lowered undos to 27% (26
+of 32 undos on two of the 7 earlier requests) and brought stops on
+control requests to 3%. Because the record links both requests to
+their changed cells, pairing it with the rule in the message cut undos
+on those outputs to 1 of 36 runs and 3% overall, yet raised control
+stops to 21%. With marimo-lens’s Agent Skill, those stops fell to
+15% while undos rose to 15%, higher than with the rule and record
+in the message (95% interval of the difference 8 to 17 points).
+Delivery varies by agent.
+One agent explains that difference:
+Beam 1.0 undid the change in 16 of 30 runs with marimo-lens,
+against 1 of 30 with the rule in the message and the record in the
+folder, whereas the other three agents undid the change in 2 of
+90 runs under either input. Sensitivity to where the rule appears
+thus varies by agent, and with 7 earlier requests the intervals for
+marimo-lens and the rule alone overlap. For a team, marimo-lens
+still turns most silent undos into a question, at the price of an un-
+needed question on some requests that conflict with nothing.
+6.5. Open-Source Release and Early Practitioner Use
+marimo-lens is open source (github.com/marimo-team/
+marimo-lens, supplement C1) and ships with marimo’s recom-
+mended installation. In bioinformatics and cheminformatics data
+science, practitioner Eric Ma uses marimo-lens in his agent-assisted
+notebook workflow: he selects chart bars or table rows to give his
+© 4 December 2026 The Author(s).
+
+
+10 of 12
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+agent the computation behind those outputs, keeping “feedback
+attached to the output you’re looking at” [Ma26a]. During a live
+bioinformatics reanalysis of an enzyme deep mutational scan, au-
+dience members named regions on a heatmap that he selected with
+marimo-lens (S1 to S4), noting that “the annotations carried the
+precision for me” [Ma26b]. The data engineering team of NYC’s
+Department of City Planning ships marimo-lens with its notebook
+server and mounts it in a notebook that reviews how its Capital
+Projects Database maps projects [NYC26]. The team’s data engi-
+neers use marimo-lens while editing that notebook: they select its
+maps and charts to point a connected agent at the computation be-
+hind them and revise the notebook from there. In both uses, a prac-
+titioner selects the output they care about, such as a chart bar, a
+heatmap region, or a map, and the connected agent starts its work
+from the computation behind that output.
+7. Discussion
+Our experiments show that agents benefit from access to an ex-
+tended provenance graph, the Lens graph. We discuss the implica-
+tions of our work for agentic analysis and its limitations.
+7.1. Implications for Agentic Analysis
+Lens gains value as agents improve. As agents become more ca-
+pable, they reconstruct the view and computation layers of a graph
+cut more cheaply. No agent can rebuild unrecorded intent, though.
+A more capable agent makes better use of the context it receives,
+so each new agent gets more from the decisions and reasons of the
+people it works for, which the Lens graph records and no reasoning
+over code or outputs can recover.
+Recorded requests form analytical episodes.
+Recorded intent
+also provides material for improving agents, as agent trajectories
+already do [WMFN25, PWN∗25]. Lens captures a narrower, more
+structured trace: each request with the output it points at, the graph
+cut the agent received, the change the agent made, the status of
+that change, and the standing a person stated. Because a host that
+accommodates Lens can rerun the computation from the recorded
+blocks, every entry is a replayable analytical episode: the ana-
+lyst’s words, the agent’s edit, the rendered result, and a person’s
+judgment. Confirmed and withdrawn standings, when people state
+them, are thus human feedback on agentic work, tied to the outputs
+they judged. Hosts that implement Lens could collect such episodes
+to evaluate agents, find where they ask too often or too rarely, and
+train them on analysis tasks that people judged.
+Computation block granularity can vary. The Lens graph does
+not fix the size of a computation block, so each host can choose the
+size that fits its outputs. In marimo-lens, a block is a cell. Another
+host can define finer blocks (for example row-level computations)
+or coarser blocks (a whole notebook in a larger flow), and a Lens
+graph with several levels would let the analyst and the agent move
+between levels. At every level, the view contains the outputs people
+give feedback on, and requests link to computation blocks.
+Lens extends beyond notebooks. Lens builds an extended prove-
+nance graph on any host exposing the capabilities of Section 4.5,
+and an output can sit in any document that carries the annotations
+Lens reads, such as the report and slides in Figure 6 (Section 5.5).
+Other visualization work can build on the same record. Data sto-
+ries and dashboards can keep each figure linked to its computation
+and the decisions behind it. Readers can verify where a published
+number came from. Accessible, immersive, or tangible views can
+present the steps of an analysis, and teams can hand work between
+people and agents [BER∗22] with its intent attached.
+7.2. Limitations
+Evidence.
+Our real requests come from three notebooks by two
+teams whose comment threads and histories predate marimo-lens.
+We reconstructed the record by pairing each answering edit with
+one request, so the experiments measure what a correct record gives
+agents while leaving untested what teams record in practice and
+how marimo-lens links an edit to a request when two open requests
+touch the same cell. All agents also ran in Claude Code, so we can-
+not separate the language model from the agent harness. Because
+Experiment 3 covers a single turn, it leaves open whether analysts
+want to be asked and how a conflict resolves once they answer.
+Implementation. marimo-lens derives status from statements, so
+it can miss an inverted comparison and reads reworded prose as re-
+verted (Section 6.2). It groups earlier requests by cell, so two charts
+that one cell renders share their requests (Section 6.3). Because
+marimo’s graph of computation follows variable names, a cell that
+mutates a shared object in place adds no edge, and upstream cell
+lists can be incomplete.
+Agent behavior.
+Lens gives agents the graph cut and an Agent
+Skill for using it, yet neither makes an agent follow the rule for act-
+ing or read the context correctly. With marimo-lens, agents still un-
+did an earlier change in 15% of runs (Section 6.4), and an agent that
+misreads the context can record a standing that no person stated,
+which misleads later readers.
+Scope. Our claims cover what the graph cut gives coding agents.
+Although selections, marks, and walkthroughs draw on established
+precedents (Table 1), how analysts read marimo-lens’s marks, re-
+ceipts, and trails in their own work remains open beyond the early
+public uses in Section 6.5.
+8. Conclusion
+To act on a pointed output, an agent must answer where that output
+came from and why. To provide both answers, we connect outputs,
+computation blocks, and requests in the Lens graph, an extended
+provenance graph with view, computation, and intent layers and
+six positions for pointing in and back. Lens builds this graph on
+any host exposing the necessary capabilities and, when an analyst
+selects an output, extracts the graph cut for the agent. We imple-
+mented Lens for marimo as marimo-lens.
+In our experiments, every agent with marimo-lens found the
+computation behind an output more accurately and reported the
+earlier requests on it in nearly all runs. Agents that cannot read im-
+ages also needed far fewer input tokens. When
+A Ana selects the
+2012 outlier and asks to fit all years, the
+agent reads the graph
+cut, finds
+B Ben’s filter,
+B Ben’s reason, and the unset standing of
+S1 , and asks
+A Ana first. Lens helps today’s agents find the com-
+putation and keep earlier decisions, and it stays relevant as agents
+improve. Future agents will trace computation more cheaply. Yet,
+no agent can recover intent that nobody recorded. Analysis hosts
+must therefore record intent beside the computation, so that agents
+act on the decisions and reasons of the people they work for.
+© 4 December 2026 The Author(s).
+
+
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+11 of 12
+References
+[age26]
+AGENTSKILLS.IO: Agent Skills: a standardized way to give AI
+agents new capabilities and expertise, 2026.
+Accessed 20 November
+2026. URL: https://agentskills.io. 6, 7
+[AR25]
+ASSOGBA Y., REN D.: Evaluating long range dependency han-
+dling in code generation LLMs. Trans. Mach. Learn. Res. (2025). URL:
+https://openreview.net/forum?id=yzACI2vFaX. 2
+[ATS∗26]
+ALLAIRE J. J., TEAGUE C., SCHEIDEGGER C., XIE Y.,
+ET AL.: Quarto, 2026. doi:10/hctxgn. 5, 6, 7
+[BER∗22]
+BLOCK J. E., ESMAEILI S., RAGAN E. D., GOODALL J. R.,
+ET AL.: The influence of visual provenance representations on strategies
+in a collaborative hand-off data analysis scenario. IEEE Trans. Vis. Com-
+put. Graph. (2022), 1–11. doi:10/hcspt6. 3, 10
+[BKP∗26]
+BOROWSKI M., KRISTENSEN J. B., PANDA P., RINTEL
+S., ET AL.:
+Stund: Activity-enriched collaborative workspaces me-
+diated by artificial intelligence.
+In Proc. UIST (2026), pp. 1–14.
+doi:10/hcspvr. 3
+[BL00]
+BEAUDOUIN-LAFON M.: Instrumental interaction: an interac-
+tion model for designing post-WIMP user interfaces.
+In Proc. CHI
+(2000), pp. 446–453. doi:10/dc82rp. 5, 7
+[CB91]
+CLARK H. H., BRENNAN S. E.: Grounding in communication.
+In Perspectives on Socially Shared Cognition, Resnick L. B., Levine
+J. M., Teasley S. D., (Eds.). American Psychological Association, 1991,
+pp. 127–149. doi:10/c9wt3w. 5
+[CDX∗26]
+CHEN S., DENG D., XU Z., XU S., ET AL.: Linking het-
+erogeneous data with coordinated agent flows for social media analysis.
+IEEE Trans. Vis. Comput. Graph. (2026). 3
+[Cla03]
+CLARK H. H.: Pointing and placing. In Pointing: Where Lan-
+guage, Culture, and Cognition Meet, Kita S., (Ed.). Lawrence Erlbaum
+Associates, 2003. doi:10/hcspvz. 2, 5
+[CSF∗25]
+CHOPRA B., SINGHA A., FARIHA A., GULWANI S., ET AL.:
+Challenges in using conversational AI for data science. In Proc. HILDA
+(2025), pp. 1–7. doi:10/g94xdr. 3
+[CWG∗25]
+CHEN J., WU J., GUO J., MOHANTY V., ET AL.: Inter-
+Chat: Enhancing generative visual analytics using multimodal interac-
+tions. Comput. Graph. Forum 44, 3 (2025). doi:10/g9qr4q. 2, 3
+[DHF∗25]
+DHANOA V., HINTERREITER A., FEDIUK V., ELMQVIST
+N., ET AL.: D-Tour: Semi-automatic generation of interactive guided
+tours for visualization dashboard onboarding. IEEE Trans. Vis. Comput.
+Graph. 31, 1 (2025), 721–731. doi:10/g94bsf. 3
+[DMLH∗26]
+DHANOA V., MOLINA LEÓN G., HOGGAN E., GRÖLLER
+E., ET AL.:
+“Hey Dashboard!”: Supporting voice, text, and pointing
+modalities in dashboard onboarding using large language models.
+In
+Proc. CHI (2026), pp. 1–15. doi:10/rrqc. 2, 3
+[DWL∗25]
+DHANOA V., WOLTER A., LEÓN G. M., SCHULZ H.-J.,
+ET AL.: Agentic visualization: Extracting agent-based design patterns
+from visualization systems. IEEE Comput. Graph. Appl. 45, 6 (2025),
+89–100. doi:10/hcktnj. 1, 5
+[EGLS25]
+ECKELT K., GADHAVE K., LEX A., STREIT M.:
+Loops:
+Leveraging provenance and visualization to support exploratory data
+analysis in notebooks.
+IEEE Trans. Vis. Comput. Graph. (2025).
+doi:10/hcktnr. 3
+[FSBJ25]
+FREUND S. N., SIMON B., BERGER E. D., JUN E.:
+Flowco: Mixed-initiative authoring of reliable end-to-end data analy-
+ses via dataflow graphs and LLMs. In Proc. UIST (2025), pp. 1–20.
+doi:10/hcktnp. 3
+[FZC26]
+FENG L., ZHAO J., CRISAN A.: IntentLint: Supporting intent
+scaffolding and prompt-time linting in human-AI collaborative data anal-
+ysis. In Proc. UIST (2026), pp. 1–19. doi:10/hcspvs. 3
+[GCL24]
+GADHAVE K., CUTLER Z., LEX A.: Persist: Persistent and
+reusable interactions in computational notebooks. Comput. Graph. Fo-
+rum 43, 3 (2024). doi:10/hcktns. 3
+[GMMEA26]
+GYARMATI P. F., MANZ T., MORITZ D., EL-ASSADY
+M.: Point, revise, review: Grounded agentic analysis in reactive note-
+books with marimo-lens.
+In Proc. VISxGenAI Workshop (IEEE VIS)
+(2026). doi:10/hctqrv. 2
+[GSA∗24]
+GU K., SHANG R., ALTHOFF T., WANG C., ET AL.: How do
+analysts understand and verify AI-assisted data analyses? In Proc. CHI
+(2024), pp. 1–22. doi:10/g8tfdw. 5
+[GW26]
+GNANAVEL N., WANG Y.:
+VizPilot: Automated onboarding
+for SVG-based composite visualizations using multimodal LLMs. IEEE
+Trans. Vis. Comput. Graph. (2026). 3
+[HA08]
+HEER J., AGRAWALA M.: Design considerations for collabora-
+tive visual analytics. Inf. Vis. 7, 1 (2008), 49–62. doi:10/dvc67w. 3
+[HCD∗23]
+HEER J., CONLEN M., DEVIREDDY V., NGUYEN T.,
+ET AL.: Living Papers: A language toolkit for augmented scholarly com-
+munication. In Proc. UIST (2023), pp. 1–13. doi:10/hcspvc. 5, 6, 7
+[Hee19]
+HEER J.: Agency plus automation: Designing artificial intelli-
+gence into interactive systems.
+Proc. Natl. Acad. Sci. 116, 6 (2019),
+1844–1850. doi:10/gft963. 3
+[HH91]
+HILL W., HOLLAN J.:
+Deixis and the future of visualiza-
+tion excellence.
+In Proc. IEEE Visualization (1991), pp. 314–320.
+doi:10/dvj9x5. 1, 3
+[HHB∗19]
+HEAD A., HOHMAN F., BARIK T., DRUCKER S. M., ET AL.:
+Managing messes in computational notebooks. In Proc. CHI (2019),
+pp. 1–12. doi:10/ggttf7. 2, 3, 5
+[HI25]
+HAN C., ISAACS K. E.:
+A deixis-centered approach for doc-
+umenting remote synchronous communication around data visualiza-
+tions.
+IEEE Trans. Vis. Comput. Graph. 31, 1 (2025), 930–940.
+doi:10/g88ngm. 3
+[HLG∗26]
+HU C., LI T., GAO X., CHEN H., ET AL.:
+Evaluating
+long-horizon memory for multi-party collaborative dialogues. In Proc.
+KDD (2026), pp. 9082–9090. doi:10/hcspvm. 3
+[HMT∗26]
+HUANG Y. A., MA L., TAHIR A., ZHANG Q., ET AL.: Re-
+gression accumulation in multi-turn LLM programming conversations.
+In Proc. ASE (2026), pp. 336–348. doi:10/hcspvw. 2
+[HTG∗26]
+HAN C., TANJIM M., GUO S., DIERK C.,
+ET
+AL.:
+SlideSAVR: Enabling live analysis during data presentations via multi-
+modal sketching and voice input. Comput. Graph. Forum 45, 3 (2026),
+e70459. doi:10/hcspt9. 3
+[HVW07]
+HEER J., VIÉGAS F. B., WATTENBERG M.: Voyagers and
+voyeurs: Supporting asynchronous collaborative information visualiza-
+tion. In Proc. CHI (2007), pp. 1029–1038. doi:10/b4jhpx. 3
+[KADB25]
+KAUER T., AKBABA D., DÖRK M., BACH B.: Discursive
+patinas: Anchoring discussions in data visualizations. IEEE Trans. Vis.
+Comput. Graph. 31, 1 (2025), 1246–1256. doi:10/g8pjt7. 3
+[KBAS26]
+KOOP D., BROWN C., ALHOORI H., SUN M.:
+An-
+alyzing notebook histories to understand data visualization work-
+flows.
+IEEE Trans. Vis. Comput. Graph. 32, 6 (2026), 4764–4773.
+doi:10/hcspt7. 4, 5
+[KJO∗19]
+KERY M. B., JOHN B. E., O’FLAHERTY P., HORVATH A.,
+ET AL.: Towards effective foraging by data scientists to find past analysis
+choices. In Proc. CHI (2019), pp. 1–13. doi:10/hctqrt. 3
+[Kos26]
+KOSHY O.: Introducing Hex 4.0. Hex Technologies blog, Oct.
+2026. Accessed 25 November 2026. URL: https://hex.tech/
+blog/introducing-hex-4-0/. 3, 6
+[KRA∗18]
+KERY M. B., RADENSKY M., ARYA M., JOHN B. E.,
+ET AL.:
+The story in the notebook: Exploratory data science us-
+ing a literate programming tool.
+In Proc. CHI (2018), pp. 1–11.
+doi:10/ghqdzx. 4
+[KWB∗04]
+KLEIN G., WOODS D. D., BRADSHAW J. M., HOFFMAN
+R. R., ET AL.: Ten challenges for making automation a "team player"
+in joint human-agent activity. IEEE Intell. Syst. 19, 6 (2004), 91–95.
+doi:10/dmvbb8. 3
+[LCB∗26]
+LEE H., CHO S., BENJAMIN W., LEE C., ET AL.: Tread-
+stone: A social-media-inspired platform for multi-agent collaborative
+data analysis. IEEE Trans. Vis. Comput. Graph. (2026). 3
+[LDMG20]
+LAU S., DROSOS I., MARKEL J. M., GUO P. J.:
+The
+design space of computational notebooks: An analysis of 60 sys-
+tems in academia and industry.
+In Proc. VL/HCC (2020), pp. 1–11.
+doi:10/gh537w. 5
+[LHV∗18]
+LEDO D., HOUBEN S., VERMEULEN J., MARQUARDT N.,
+ET AL.: Evaluation strategies for HCI toolkit research. In Proc. CHI
+(2018), pp. 1–17. doi:10/gf3cvk. 7
+[LLY∗23]
+LIN Y., LI H., YANG L., WU A., ET AL.: InkSight: Lever-
+aging sketch interaction for documenting chart findings in computa-
+tional notebooks.
+IEEE Trans. Vis. Comput. Graph. (2023), 1–11.
+doi:10/g6r5xv. 3
+[LSB26]
+LEHMANN F., SHAUCHENKA K., BUSCHEK D.: Collabora-
+© 4 December 2026 The Author(s).
+
+
+12 of 12
+P. F. Gyarmati, T. Manz, D. Moritz & M. El-Assady / marimo-lens: The Computation and Intent Behind Every Output
+tive document editing with multiple users and AI agents. In Proc. CHI
+(2026), pp. 1–27. doi:10/hcspvp. 3
+[LYL∗25]
+LIN Y., YANG L., LI H., QU H., ET AL.: InterLink: Linking
+text with code and output in computational notebooks. In Proc. CHI
+(2025), pp. 1–15. doi:10/hcspvj. 3
+[Ma26a]
+MA E. J.: Agent-assisted data science with marimo notebooks.
+Eric J. Ma’s Blog (2026).
+URL: https://ericmjl.github.
+io/blog/2026/10/14/agent-assisted-data-science-
+with-marimo. 10
+[Ma26b]
+MA E. J.:
+Live-demoing data science in the age of agents.
+Eric J. Ma’s Blog (2026). URL: https://ericmjl.github.io/
+blog/2026/10/14/live-demoing-data-science-in-
+the-age-of-agents. 10
+[MAG24]
+MANZ T., ABDENNUR N., GEHLENBORG N.:
+anywid-
+get: reusable widgets for interactive analysis and visualization in com-
+putational notebooks.
+J. Open Source Softw. 9, 102 (2024), 6939.
+doi:10/hcspvx. 6
+[mar23]
+MARIMO: marimo: a reactive Python notebook, 2023. URL:
+https://marimo.io/. 2, 5, 6
+[mar26a]
+MARIMO:
+marimo-pair: drop agents inside running marimo
+notebook sessions, 2026. URL: https://github.com/marimo-
+team/marimo-pair. 6
+[mar26b]
+MARIMO: marimo-studio: build custom reports, apps, and pre-
+sentations from the same notebook, 2026. URL: https://github.
+com/marimo-team/marimo-studio. 7
+[MiF24]
+MAS
+I
+FULLANA
+M.:
+CO2
+over
+time:
+an
+analy-
+sis of sectors and contributing countries, 2024.
+Accessed 19
+November 2026. URL: https://api.observablehq.com/d/
+342a0a8bb2433818@4264.js?v=3. 4, 8
+[MMCV24]
+MASSON D., MALACRIA S., CASIEZ G., VOGEL D.: Di-
+rectGPT: A direct manipulation interface to interact with large language
+models. In Proc. CHI (2024). doi:10/hbjqpt. 2, 3
+[mod26]
+MODELS.DEV:
+Models.dev: an open-source database of AI
+models, 2026.
+Accessed 18 November 2026.
+URL: https://
+models.dev. 2
+[MWDD23]
+MCNUTT A. M., WANG C., DELINE R. A., DRUCKER
+S. M.: On the design of AI-powered code assistants for notebooks. In
+Proc. CHI (2023). doi:10/hcktnd. 3
+[MWKC26]
+MA J., WANG S., KUNG J. H., CHILTON L. B.:
+Zoro:
+Active controls to support rule following in vibe coding. In Proc. UIST
+(2026), pp. 1–18. doi:10/hcspvv. 3
+[MZT∗26]
+MENG L., ZHAN H., TIAN Y., HE Y., ET AL.: Veriscope:
+Provenance-aware verification of LLM reasoning artifacts in conversa-
+tional data analysis. In Proc. UIST (2026), pp. 1–13. doi:10/hcspvt.
+3
+[NYC26]
+NYC
+DEPARTMENT
+OF
+CITY
+PLANNING,
+DATA
+ENGINEERING:
+CPDB
+mapping
+review
+notebook,
+in
+NYCPlanning/data-engineering, 2026.
+URL: https://github.
+com/NYCPlanning/data-engineering/blob/0026d9e/
+products/cpdb/notebooks/mapping_review.py. 10
+[PDVL26]
+POELITZ C., DOSHI-VELEZ F., LINDLEY S.: Referential un-
+certainty in human-AI collaboration, 2026. URL: https://arxiv.
+org/abs/2609.39518. 3
+[PWN∗25]
+PAN J., WANG X., NEUBIG G., JAITLY N., ET AL.: Train-
+ing software engineering agents and verifiers with SWE-Gym. In Proc.
+ICML (2025), pp. 47717–47737. 10
+[RDRH25]
+RAJASEKARAN P., DIXON E., RYAN C., HADFIELD J.: Ef-
+fective context engineering for AI agents, 2025. Accessed 26 Novem-
+ber 2026.
+URL: https://www.anthropic.com/research/
+effective-context-engineering-for-ai-agents. 5
+[RESC16]
+RAGAN E. D., ENDERT A., SANYAL J., CHEN J.: Charac-
+terizing provenance in visualization and data analysis: An organizational
+framework of provenance types and purposes. IEEE Trans. Vis. Comput.
+Graph. 22, 1 (2016), 31–40. doi:10/gfw4vz. 5
+[RTH18]
+RULE A., TABARD A., HOLLAN J. D.: Exploration and ex-
+planation in computational notebooks. In Proc. CHI (2018), pp. 1–12.
+doi:10.1145/3173574.3173606. 4
+[RZL∗26]
+REINDERS S., ZAIB M., LEE B., ZUKERMAN I., ET AL.:
+Conversational tactile data interfaces: Co-designing accessible data ex-
+periences with blind users using refreshable tactile displays and conver-
+sational AI. IEEE Trans. Vis. Comput. Graph. (2026). 3
+[SDYD∗23]
+SCHICK T., DWIVEDI-YU J., DESSÌ R., RAILEANU R.,
+ET AL.: Toolformer: Language models can teach themselves to use tools.
+In Proc. NeurIPS (2023), pp. 68539–68551. doi:10/hctw79. 2
+[SGS∗26]
+STÄHLE T., GYARMATI P. F., SPINNER T., SEVASTJANOVA
+R., ET AL.: VACP: Visual analytics context protocol. IEEE Trans. Vis.
+Comput. Graph. (2026). doi:10/hcktnh. 3, 7
+[SHJ∗25]
+SUN M., HAN R., JIANG B., QI H., ET AL.: A survey on
+large language model-based agents for statistics and data science. Am.
+Stat. 80, 3 (2025), 331–344. doi:10/hcspt4. 1
+[SMC∗22]
+SHANKAR S., MACKE S., CHASINS S., HEAD A., ET AL.:
+Bolt-on, compact, and rapid program slicing for notebooks. Proc. VLDB
+Endow. 15, 13 (2022), 4038–4047. doi:10/hcktn3. 5, 6
+[SPL∗26]
+SONG Y., PARK S., LEE S., CHO A., ET AL.: TailVis: Ex-
+pressive chart refinement preserving data-binding integrity. IEEE Trans.
+Vis. Comput. Graph. (2026). doi:10/hcspv3. 3
+[TDY∗26]
+TIAN Y., DENG D., YANG S., ZHENG H., ET AL.: NoteFlow:
+Leveraging charts as sight glasses for consistent and continuous data flow
+tracing. In Proc. CHI (2026), pp. 1–17. doi:10/hcspvn. 3
+[UDJB26]
+UENO Y., DANZY III B., JIANG Z., BRYAN C.: VisCan-
+vas: A node-based interface for exploratory visualization authoring with
+LLMs. IEEE Trans. Vis. Comput. Graph. (2026). 3
+[VC26]
+VIEIRA M., CIULA A.: Language of mechanisation, 2026. Ac-
+cessed 19 November 2026. URL: https://api.observablehq.
+com/d/cb2710f3d713df53@7202.js?v=3. 8
+[vdPDB∗26]
+VAN
+DER PLAS F., DRAL M., BERG P., Παναγ-
+ιώτης Γεωργακόπουλος, ET AL.:
+JuliaPluto/Pluto.jl: v1.1.0, 2026.
+doi:10.5281/zenodo.23693105. 5
+[VGH∗18]
+VANDERPLAS J., GRANGER B., HEER J., MORITZ D.,
+ET AL.: Altair: Interactive statistical visualizations for Python. J. Open
+Source Softw. 3, 32 (2018), 1057. doi:10/cxrt. 8
+[Vie25]
+VIEIRA M.:
+Language of accidents, 2025.
+Accessed 19
+November 2026. URL: https://api.observablehq.com/d/
+63e00b1624bc6a06@5188.js?v=3. 8
+[VKAP∗25]
+VAITHILINGAM P., KIM M., ACOSTA-PARENTEAU F.-C.,
+LEE D., ET AL.: Semantic Commit: Helping users update intent spec-
+ifications for AI memory at scale.
+In Proc. UIST (2025), pp. 1–18.
+doi:10/hcspvk. 3
+[WHS20]
+WU Y., HELLERSTEIN J. M., SATYANARAYAN A.:
+B2:
+Bridging code and interactive visualization in computational notebooks.
+In Proc. UIST (2020), pp. 152–165. doi:10/gktmwm. 3
+[WLD∗25]
+WANG C., LEE B., DRUCKER S. M., MARSHALL D.,
+ET AL.: Data Formulator 2: Iterative creation of data visualizations, with
+AI transforming data along the way. In Proc. CHI (2025), pp. 1–17.
+doi:10/hcspvg. 3
+[WMFN25]
+WANG Z. Z., MAO J., FRIED D., NEUBIG G.: Agent work-
+flow memory. In Proc. ICML (2025), pp. 63897–63911. 10
+[WWBO20]
+WANG A. Y., WU Z., BROOKS C., ONEY S.:
+Callisto:
+Capturing the "why" by connecting conversations with computational
+narratives. In Proc. CHI (2020), pp. 1–13. doi:10/g62g7j. 3
+[XZX∗24]
+XIE L., ZHENG C., XIA H., QU H., ET AL.:
+WaitGPT:
+Monitoring and steering conversational LLM agent in data analysis with
+on-the-fly code visualization. In Proc. UIST (2024). doi:10/g8nwhg.
+3, 5
+[YHWH24]
+YAN L., HWANG A., WU Z., HEAD A.: Ivie: Lightweight
+anchored explanations of just-generated code.
+In Proc. CHI (2024),
+pp. 1–15. doi:10/hcspvf. 3
+[ZS26]
+ZONG J., SATYANARAYAN A.:
+Pointing at data together: Es-
+tablishing common ground with multi-modal data representations in
+blind/sighted collaboration. IEEE Trans. Vis. Comput. Graph. (2026). 3,
+5
+[ZSF∗26]
+ZHAO Y., SHU X., FAN L., GAO L., ET AL.: ProactiveVA:
+Proactive visual analytics with LLM-based UI agent. IEEE Trans. Vis.
+Comput. Graph. 32, 1 (2026), 451–461. doi:10/qx9q. 3
+[ZWL∗25]
+ZHAO Y., WANG Y., LUO X., WANG Y., ET AL.: Libra: An
+interaction model for data visualization. In Proc. CHI (2025), pp. 1–17.
+doi:10/hcspvh. 7
+© 4 December 2026 The Author(s).

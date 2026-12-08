@@ -1,0 +1,242 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-08T06:50:18.566002+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 2,
+    "deep_cap": 6,
+    "deep_selected": 2,
+    "quick_candidates": 3,
+    "quick_skim_target": 11,
+    "quick_selected": 3
+  },
+  "deep_dive": [
+    {
+      "id": "2612.07445v1",
+      "source": "arxiv",
+      "title": "Repo2Reproduce: An Agentic System Guided by Skills and Tools for Reproducing ML Research on AMD ROCm",
+      "abstract": "Reproducing a published machine-learning result requires reconstructing a scientific protocol from evidence scattered across a paper, its appendices and associated code repository, then keeping that protocol intact while adapting the software to available hardware. While developing an automated workflow with general-purpose software coding agents, we observed three recurring failures: unconstrained agents skipped or reordered reproduction stages, selected convenient repository defaults instead of the settings authors reported, and finally if there is a need to rewrite kernels and libraries for reproducing results onto a different hardware platform, the performance could remain far from the paper target even if the agent produces a functionally correct port. In this paper, we describe the design and evaluation of Repo2Reproduce, a working agentic reproduction system built at AMD and being piloted with internal AI research and engineering teams, along with the lessons we learned building it. It empowers LLM calls with purpose-built skills for scientific configuration recovery, execution repair, and result verification, together with tools for repository analysis, controlled experiment execution, and porting repositories that may have CUDA-specific kernels to ROCm, using GEAK as a specialized tool. We also created Repo2ReproduceBench, a 25-task benchmark of research papers from top AI conferences to evaluate the performance of our agent. As compared against a general-purpose coding agent, Repo2Reproduce improves the overall claimed results match rate from 52% to 84%. Additionally, we also discuss detailed case studies on selected repositories from the benchmark. We release our codebase here Repo2Reproduce",
+      "authors": [
+        "Chaitanya Manem",
+        "Pretam Ray",
+        "Gaurav Sarkar",
+        "Umang Pandey",
+        "Pratik Prabhanjan Brahma",
+        "Emad Barsoum"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.AI",
+        "cs.SE"
+      ],
+      "published": "2026-12-04T13:18:51+00:00",
+      "link": "https://arxiv.org/pdf/2612.07445v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "skills-guided agents reconstruct protocol from paper and code and validate by reproduction",
+      "llm_evidence_cn": "技能引导的智能体从论文与代码重建协议并复现验证",
+      "llm_evidence": "技能引导的智能体从论文与代码重建协议并复现验证",
+      "canonical_evidence": "技能引导的智能体从论文与代码重建协议并复现验证",
+      "llm_tldr_en": "Repo2Reproduce uses skills- and tools-guided agents to rebuild a paper protocol from paper and code, avoiding skipped stages and repository defaults, and validates by reproduction.",
+      "llm_tldr_cn": "复现已发表的机器学习结果需要从论文、附录与代码库中重建科学协议，并在迁移硬件时保持协议不变。作者发现通用编码智能体常跳步、改用仓库默认值而非论文报告的设定，性能也随之偏离目标。Repo2Reproduce 以技能与工具引导的智能体系统约束复现阶段、按论文设定执行并保留验证环节。这为可执行研究技能的复现式验证与默认值区分提供了可借鉴范式。",
+      "llm_tldr": "复现已发表的机器学习结果需要从论文、附录与代码库中重建科学协议，并在迁移硬件时保持协议不变。作者发现通用编码智能体常跳步、改用仓库默认值而非论文报告的设定，性能也随之偏离目标。Repo2Reproduce 以技能与工具引导的智能体系统约束复现阶段、按论文设定执行并保留验证环节。这为可执行研究技能的复现式验证与默认值区分提供了可借鉴范式。",
+      "llm_title_zh": "Repo2Reproduce：面向 AMD ROCm 的由技能与工具引导的机器学习研究复现智能体系统",
+      "llm_motivation_cn": "复现需从论文与代码重建协议，通用智能体易跳步、误用仓库默认值导致结果偏离。",
+      "llm_method_cn": "以技能与工具引导的智能体系统约束复现阶段，保持论文设定并按硬件平台适配实现。",
+      "llm_result_cn": "系统减少了阶段跳步与默认值误用，使复现流程更贴近论文报告的性能目标。",
+      "llm_conclusion_cn": "技能化引导与复现式验证为可执行研究方法的可信迁移提供了范式。",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "How can executable research skills be validated using original example reproduction paper exercises and independent numerical comparisons?",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.07439v1",
+      "source": "arxiv",
+      "title": "urgap - unified resource governance and data provenance",
+      "abstract": "Data intensive research now depends on repeated processing of large file collections, yet current practice often duplicates effort and obscures lineage. We describe urgap, a cloud-native framework for file-based data engineering that makes identity and provenance intrinsic to every artifact. To achieve this, urgap relies on location-agnostic data identity captured by the urgap canonical file signature (ucfs) and \"Provenance as Code\" (PaC) architecture. Outputs carry their own history, enabling safe reuse and automatic skipping of redundant steps across projects and platforms. Furthermore, urgap enables standardized microservices and exposure of all encapsulated processes as RESTful endpoints and Model Context Protocol (MCP) servers, the executors of modern agentic AI approaches. This paper presents urgap as an open-source foundation for file-based data engineering that facilitates standardized data provenance, aligns with FAIR principles, and addresses the increasingly distributed nature of data generation and consumption in rapidly developing environments. It reduces operational costs and environmental impact while enhancing adaptability to emerging technologies and ensuring compatibility across cloud providers and orchestration platforms.",
+      "authors": [
+        "Christian Fufezan",
+        "Tristan Ranff",
+        "Valentin Petzold",
+        "Manuel Kösters",
+        "Artyom Vlasov",
+        "Sebastian A. Leidel"
+      ],
+      "primary_category": "cs.DC",
+      "categories": [
+        "cs.DC"
+      ],
+      "published": "2026-12-04T13:14:53+00:00",
+      "link": "https://arxiv.org/pdf/2612.07439v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "provenance as code makes every output carry its own lineage",
+      "llm_evidence_cn": "以溯源即代码让每个输出自带血缘历史",
+      "llm_evidence": "以溯源即代码让每个输出自带血缘历史",
+      "canonical_evidence": "以溯源即代码让每个输出自带血缘历史",
+      "llm_tldr_en": "urgap is a cloud-native framework that makes data identity and provenance intrinsic, using canonical file signatures and Provenance as Code, and exposes processes as REST and MCP services.",
+      "llm_tldr_cn": "数据密集型研究常需重复处理大量文件，血缘信息被遮蔽，导致工作重复且难以安全复用。urgap 提出以位置无关的规范文件签名刻画数据身份，并以“溯源即代码”架构让每个输出自带处理历史，从而自动跳过冗余步骤。框架还把各类封装流程暴露为 REST 接口与 MCP 服务器，形成统一调用入口。该工作为可复用计算流程与端到端溯源提供了基础设施。",
+      "llm_tldr": "数据密集型研究常需重复处理大量文件，血缘信息被遮蔽，导致工作重复且难以安全复用。urgap 提出以位置无关的规范文件签名刻画数据身份，并以“溯源即代码”架构让每个输出自带处理历史，从而自动跳过冗余步骤。框架还把各类封装流程暴露为 REST 接口与 MCP 服务器，形成统一调用入口。该工作为可复用计算流程与端到端溯源提供了基础设施。",
+      "llm_title_zh": "urgap：统一资源治理与数据溯源",
+      "llm_motivation_cn": "数据密集型研究中重复处理大量文件、血缘不清，造成工作重复并妨碍安全复用。",
+      "llm_method_cn": "用位置无关的规范文件签名标识数据身份，采用溯源即代码架构，并将流程封装为 REST 与 MCP 服务。",
+      "llm_result_cn": "输出自带历史，可跨项目与平台自动跳过冗余步骤并安全复用。",
+      "llm_conclusion_cn": "该框架把身份与溯源内嵌为数据工程的基本要素，支撑可复用流程与统一服务化调用。",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "linking method steps inputs outputs and conditions to paper and code provenance",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2612.05904v1",
+      "source": "arxiv",
+      "title": "Where Did This Come From, and Why? Giving Agents the Computation and Intent Behind Every Output with marimo-lens",
+      "abstract": "Analysts delegate data work to coding agents and ask for changes by pointing at an output, such as a chart bar or a report number. Yet current tools pass the agent only that output, often as a screenshot, and leave out how it was computed and why. Without the earlier requests behind the computation, the agent can satisfy a new request but silently undo an earlier one. Drawing on 7,293 Observable notebook histories, we therefore introduce Lens, which builds and navigates an extended provenance graph, the Lens graph, spanning view, computation, and intent. With Lens, analysts point at outputs through its interface, and agents call Lens tools to read the computation and earlier requests behind them, then point back. We implement Lens in marimo-lens for marimo, a reactive Python notebook. In three experiments on public team notebooks, we found that every agent with marimo-lens located the computation behind a pointed output more accurately and reported earlier requests on it, with far fewer input tokens for agents that cannot read images. When a new request conflicted with an earlier one, agents with marimo-lens undid the earlier change far less often. We release marimo-lens as open source and report its early use.",
+      "authors": [
+        "Péter Ferenc Gyarmati",
+        "Trevor Manz",
+        "Dominik Moritz",
+        "Mennatallah El-Assady"
+      ],
+      "primary_category": "cs.HC",
+      "categories": [
+        "cs.HC",
+        "cs.AI"
+      ],
+      "published": "2026-12-03T15:26:29+00:00",
+      "link": "https://arxiv.org/pdf/2612.05904v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "Builds an extended provenance graph spanning view, computation and intent behind every output",
+      "llm_evidence_cn": "构建跨视图、计算与意图的扩展溯源图，链接输出与计算过程",
+      "llm_evidence": "构建跨视图、计算与意图的扩展溯源图，链接输出与计算过程",
+      "canonical_evidence": "构建跨视图、计算与意图的扩展溯源图，链接输出与计算过程",
+      "llm_tldr_en": "Lens builds an extended provenance graph spanning view, computation, and intent from 7,293 notebook histories, letting agents read the computation and earlier requests behind outputs and preserve prior intent when editing.",
+      "llm_tldr_cn": "现有工具只把输出（常为截图）交给智能体，缺失其计算过程与历史意图，导致智能体满足新请求时悄然破坏旧结果。作者基于7293份Observable笔记本历史构建跨视图、计算与意图的扩展溯源图Lens，并提供供智能体调用的读取工具。使分析者可按输出指向并让智能体读取其背后的计算与早期请求，从而在修改时保留既有意图。该工作将计算与意图纳入溯源，为可维护的数据分析智能体协作提供新范式。",
+      "llm_tldr": "现有工具只把输出（常为截图）交给智能体，缺失其计算过程与历史意图，导致智能体满足新请求时悄然破坏旧结果。作者基于7293份Observable笔记本历史构建跨视图、计算与意图的扩展溯源图Lens，并提供供智能体调用的读取工具。使分析者可按输出指向并让智能体读取其背后的计算与早期请求，从而在修改时保留既有意图。该工作将计算与意图纳入溯源，为可维护的数据分析智能体协作提供新范式。",
+      "llm_title_zh": "从何而来，为何如此？用marimo-lens为智能体提供每个输出背后的计算与意图",
+      "llm_motivation_cn": "现有工具只把输出交给智能体，缺失其计算过程与历史意图，导致智能体满足新请求时悄然破坏旧结果。",
+      "llm_method_cn": "基于7293份Observable笔记本历史，构建跨视图、计算与意图的扩展溯源图Lens，并提供供智能体调用的读取工具。",
+      "llm_result_cn": "使分析者可按输出指向并让智能体读取其背后的计算与早期请求，从而在修改时保留既有意图。",
+      "llm_conclusion_cn": "将计算与意图纳入溯源，为可解释、可维护的数据分析智能体协作提供新范式。",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "linking method steps inputs outputs and conditions to paper and code provenance",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.07398v1",
+      "source": "arxiv",
+      "title": "Rethinking Agent Skill Orchestration: Do we Need to Compile Skills Before Each Execution?",
+      "abstract": "As agent skills become widely adopted, the prevailing practice is to retrieve relevant skills for each task and orchestrate them on the fly. When an agent repeatedly solves tasks of the same type, however, recompilng skills for every instance incurs extra LLM calls and latency, and discards the memory accumulated in earlier executions. Prior work compiles skills into dependency graphs or induces reusable skills from trajectories offline, yet still leaves orchestration to test time, performed anew for each task. We observe that successful executions of the same task type follow a highly consistent composition, so composition can be done once, at induction time. Building on this observation, we propose SkillRSI, which compiles an agent's skill-guided trajectories into one prefab per task type, pairing a slotted, task-level procedure with rules verified against the trajectories. At test time, the agent only selects the matching prefab and fills in its slots. Recompiling prefab-guided trajectories forms a feedback loop for skill-level recursive self-improvement without updating the backbone model. On ALFWorld, ScienceWorld, WebShop and MedCalc-Bench, SkillRSI outperforms existing methods in all evaluation settings with DeepSeek-V3.2, while taking fewer interaction steps than the strongest baseline. Prefabs compiled by a stronger model can also be reused directly by a smaller one, demonstrating cross-model distillation and the benefit of amortizing skill composition across executions.",
+      "authors": [
+        "Jiayang Yu",
+        "Jialun Zhong",
+        "Lei Zou"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-04T12:45:17+00:00",
+      "link": "https://arxiv.org/pdf/2612.07398v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Compiles agent skills once at induction time into reusable compositions instead of per-task recompilation",
+      "llm_evidence_cn": "在归纳阶段一次性编译技能为可复用组合，而非逐任务重编译",
+      "llm_evidence": "在归纳阶段一次性编译技能为可复用组合，而非逐任务重编译",
+      "canonical_evidence": "在归纳阶段一次性编译技能为可复用组合，而非逐任务重编译",
+      "llm_tldr_en": "SkillRSI observes that successful executions of the same task type share a consistent skill composition, so it compiles reusable skill compositions once at induction time rather than re-orchestrating skills per task, cutting repeated LLM calls and latency.",
+      "llm_tldr_cn": "针对智能体技能广泛采用后仍需逐任务在线检索与编排、重复编译带来额外大语言模型调用与延迟并丢弃历史经验的问题，本文观察到同类任务的成功执行具有高度一致的技能组合，提出SkillRSI在归纳阶段一次性将技能编译为可复用的组合依赖结构。该做法把编排从测试时前移到归纳时，为技能包的统一封装与复用提供了新思路。",
+      "llm_tldr": "针对智能体技能广泛采用后仍需逐任务在线检索与编排、重复编译带来额外大语言模型调用与延迟并丢弃历史经验的问题，本文观察到同类任务的成功执行具有高度一致的技能组合，提出SkillRSI在归纳阶段一次性将技能编译为可复用的组合依赖结构。该做法把编排从测试时前移到归纳时，为技能包的统一封装与复用提供了新思路。",
+      "llm_title_zh": "重新思考智能体技能编排：是否需要在每次执行前编译技能？",
+      "llm_motivation_cn": "逐任务检索与在线编排技能造成重复大语言模型调用、延迟并丢弃已积累经验。",
+      "llm_method_cn": "提出SkillRSI，在归纳阶段依据同类任务的一致组合一次性编译可复用技能。",
+      "llm_result_cn": "把技能组合从测试时前移到归纳时，减少重复编排开销。",
+      "llm_conclusion_cn": "表明技能可离线统一编译复用，为技能包化与统一调用提供路径。",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "converting research methods into executable skill packages with unified invocation interfaces",
+      "matched_requirement_id": "req-1",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.07652v1",
+      "source": "arxiv",
+      "title": "\"The Secret Is in the Sauce\": Partitioning Agent Skills to Protect Core Logic",
+      "abstract": "Agent Skills enable large language model (LLM) agents to reuse domain expertise, but distributing Skills exposes proprietary logic, while hosting entire Skills remotely increases seller-side computational costs. Our key insight is that a Skill's core functionalities directly realize its advertised capabilities and can be separated from auxiliary operations. We present SkillSplit, a framework that automatically partitions existing Agent Skills to protect core functionalities while preserving local execution. SkillSplit identifies core functionalities across natural-language instructions and executable scripts, derives service interfaces, and rewrites Skills to invoke protected operations on demand. Across eight task categories, two agent-model combinations, and four deployment settings, disabling core access eliminates all observed full-task completion gains and reduces aggregate subgoal scores by 39.6%. With core access enabled, SkillSplit retains 98.5% of the complete Skills' aggregate subgoal score while reducing seller-side CPU consumption in all evaluated comparisons.",
+      "authors": [
+        "Qianli Wang",
+        "Huayong Wan",
+        "Yufei Ning",
+        "Junchao Wu",
+        "Boyang Ma",
+        "Lei Zhang",
+        "Biwei Yan",
+        "Yue Zhang"
+      ],
+      "primary_category": "cs.CR",
+      "categories": [
+        "cs.CR",
+        "cs.SE"
+      ],
+      "published": "2026-12-04T15:28:55+00:00",
+      "link": "https://arxiv.org/pdf/2612.07652v1",
+      "tags": [
+        "keyword:GeoRefinery",
+        "query:GeoRefinery"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "partitions Agent Skills and derives service interfaces to invoke protected operations on demand",
+      "llm_evidence_cn": "划分智能体技能并派生服务接口以按需调用受保护操作",
+      "llm_evidence": "划分智能体技能并派生服务接口以按需调用受保护操作",
+      "canonical_evidence": "划分智能体技能并派生服务接口以按需调用受保护操作",
+      "llm_tldr_en": "SkillSplit automatically partitions Agent Skills into protected core functionalities and auxiliary operations, derives service interfaces, and rewrites Skills to invoke protected operations on demand, preserving local execution across eight task categories.",
+      "llm_tldr_cn": "针对分发 Agent Skills 会暴露专有逻辑、整体远程托管又增加计算成本的问题，SkillSplit 提出自动分区框架，在自然语言指令和可执行脚本中识别核心功能，派生服务接口，并重写技能以按需调用受保护操作。在八类任务和两种智能体模型组合上，该方法保护核心功能的同时保留本地执行并降低卖方开销。其贡献在于为可执行技能的安全复用与接口化调用提供自动化方案。",
+      "llm_tldr": "针对分发 Agent Skills 会暴露专有逻辑、整体远程托管又增加计算成本的问题，SkillSplit 提出自动分区框架，在自然语言指令和可执行脚本中识别核心功能，派生服务接口，并重写技能以按需调用受保护操作。在八类任务和两种智能体模型组合上，该方法保护核心功能的同时保留本地执行并降低卖方开销。其贡献在于为可执行技能的安全复用与接口化调用提供自动化方案。",
+      "llm_title_zh": "“秘密在酱汁里”：分区智能体技能以保护核心逻辑",
+      "llm_motivation_cn": "Agent Skills 可让 LLM 智能体复用领域专长，但分发技能会暴露专有逻辑，整体远程托管又增加卖方计算成本。",
+      "llm_method_cn": "SkillSplit 自动划分现有 Agent Skills，在自然语言指令和可执行脚本中识别核心功能，派生服务接口，并重写技能以按需调用受保护操作。",
+      "llm_result_cn": "在八类任务和两种智能体模型组合上，该方法在保护核心功能的同时保留本地执行并降低远程托管开销。",
+      "llm_conclusion_cn": "该工作为可执行技能的分区、接口化和安全复用提供了自动化框架。",
+      "llm_tags": [
+        "query:georefinery"
+      ],
+      "matched_query_tag": "query:georefinery",
+      "matched_query_text": "converting research methods into executable skill packages with unified invocation interfaces",
+      "matched_requirement_id": "req-1",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

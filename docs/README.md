@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-12-07</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-08</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 2 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 5 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>0</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>2</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>2</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>3</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-07 01:27:15 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-08 06:51:39 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日速读 2 篇均聚焦智能体系统优化，均获 6.0 分。值得关注：用轨迹对比为 Agent 系统做可落地诊断改进，以及面向腾讯机器学习平台 Agent 的技能演化管理。建议普通读者优先从“轨迹对比诊断”入手，理解如何用运行记录定位问题并迭代。</p>
+<p>今日精选 5 篇，精读 2 篇、速读 3 篇，聚焦智能体系统与技能治理。最值得看的是《Repo2Reproduce》提出的用技能与工具引导智能体在 AMD ROCm 上复现机器学习研究（9.0/10），以及《urgap》的统一资源治理与数据溯源框架（8.0/10）。普通读者可优先读这两篇的精读笔记，再按兴趣浏览三篇速读，了解技能编排与核心逻辑保护的不同思路。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">0 篇</strong>
+    <strong class="dpr-home-dashboard-count">2 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p class="dpr-home-dashboard-empty">今日暂无推荐。</p>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Repo2Reproduce: An Agentic System Guided by Skills and Tools for Reproducing ML Research on AMD ROCm">Repo2Reproduce: An Agentic System Guided by Skills and Tools for Reproducing ML Research on AMD ROCm</span></li><li><span class="dpr-home-dashboard-paper-title" title="urgap - unified resource governance and data provenance">urgap - unified resource governance and data provenance</span></li></ul>
   </div>
-
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>2</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">2 篇</strong>
+    <strong class="dpr-home-dashboard-count">3 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Trace Comparison for Actionable Diagnostics and Improvement of Agentic Systems">Trace Comparison for Actionable Diagnostics and Improvement of Agentic Systems</span></li><li><span class="dpr-home-dashboard-paper-title" title="SKILLTIDE: Managing the Tencent Machine Learning Platform Agent with Evolving Skills">SKILLTIDE: Managing the Tencent Machine Learning Platform Agent with Evolving Skills</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Where Did This Come From, and Why? Giving Agents the Computation and Intent Behind Every Output with marimo-lens">Where Did This Come From, and Why? Giving Agents the Computation and Intent Behind Every Output with marimo-lens</span></li><li><span class="dpr-home-dashboard-paper-title" title="Rethinking Agent Skill Orchestration: Do we Need to Compile Skills Before Each Execution?">Rethinking Agent Skill Orchestration: Do we Need to Compile Skills Before Each Execution?</span></li><li><span class="dpr-home-dashboard-paper-title" title="&quot;The Secret Is in the Sauce&quot;: Partitioning Agent Skills to Protect Core Logic">&quot;The Secret Is in the Sauce&quot;: Partitioning Agent Skills to Protect Core Logic</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>2</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">georefinery <strong>3</strong></span></div>
 </section>
 </div>
 

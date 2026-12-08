@@ -1,0 +1,979 @@
+Repo2Reproduce: An Agentic System Guided by Skills and Tools
+for Reproducing ML Research on AMD ROCm
+Chaitanya Manem 1 Pretam Ray 1 Gaurav Sarkar 2
+Umang Pandey 1 Pratik Prabhanjan Brahma 1 Emad Barsoum 1
+1Advanced Micro Devices, Inc. (AMD)
+2IIIT Hyderabad
+Abstract
+Reproducing a published machine-learning result requires reconstructing a scientific protocol from evidence
+scattered across a paper, its appendices and associated code repository, then keeping that protocol intact while
+adapting the software to available hardware. While developing an automated workflow with general-purpose
+software coding agents, we observed three recurring failures: unconstrained agents skipped or reordered
+reproduction stages, selected convenient repository defaults instead of the settings authors reported, and finally if
+there is a need to rewrite kernels and libraries for reproducing results onto a different hardware platform, the
+performance could remain far from the paper target even if the agent produces a functionally correct port. In this
+paper, we describe the design and evaluation of Repo2Reproduce, a working agentic reproduction system built
+at AMD and being piloted with internal AI research and engineering teams, along with the lessons we learned
+building it. It empowers LLM calls with purpose-built skills for scientific configuration recovery, execution
+repair, and result verification, together with tools for repository analysis, controlled experiment execution, and
+porting repositories that may have CUDA-specific kernels to ROCm, using GEAK as a specialized tool. We also
+created Repo2ReproduceBench, a 25-task benchmark of research papers from top AI conferences to evaluate
+the performance of our agent. As compared against a general-purpose coding agent, Repo2Reproduce improves
+the overall claimed results match rate from 52% to 84%. Additionally, we also discuss detailed case studies on
+selected repositories from the benchmark. We release our codebase here Repo2Reproduce
+1
+Introduction
+A reported machine-learning result can be independently evaluated only when another researcher can reconstruct and
+rerun the experiment that supports it. In practice, research papers often do not clearly present implementation and
+experimental details needed to recreate their reported results. The method, scientific settings, data preparation, execution
+commands, and evaluation procedure may be distributed across the paper, appendices, repository, configuration files,
+package defaults, and external artifacts. Consequently, reproducing ML research is not simply a matter of executing
+released code. It requires reconstructing the complete experimental setup and execution procedure from incomplete and
+sometimes conflicting evidence [1, 2, 3, 4, 5, 6].
+Prior studies and our reproduction attempts identify the following recurring challenges in reproducing reported
+machine-learning results:
+1. Target selection. A paper may report dozens of results across models, datasets, ablations, and hardware scales.
+The reproducer must identify a feasible experiment that still tests a central contribution.
+2. Underspecified methods and settings. Hyperparameters, seeds, stopping conditions, initialization procedures,
+and other scientifically relevant choices may be missing or described ambiguously.
+3. Inconsistent and scattered experimental details. Experimental settings may be distributed across the paper,
+supplementary material, README, configuration files, and code defaults, where their values may conflict or
+correspond to different experiments.
+arXiv:2612.07445v1  [cs.CL]  4 Dec 2026
+
+
+4. Incomplete implementations.
+Released repositories may contain missing components, outdated scripts,
+undocumented modifications, or insufficient code and instructions to reproduce the reported result.
+5. Unavailable artifacts. Datasets, checkpoints, pretrained models, credentials, and external services may be private,
+removed, gated, or insufficiently documented.
+6. Missing evaluation protocols. Preprocessing, data splits, baseline configurations, metric definitions, aggregation
+procedures, and hyperparameter-search budgets may not be fully specified.
+7. Software and environment drift.
+Dependency versions, APIs, compilers, build systems, and operating
+environments can change after publication and prevent the original workflow from executing.
+8. Randomness and statistical uncertainty.
+Results can vary across random seeds, data ordering, model
+initialization, and nondeterministic GPU operations, making a single execution insufficient to establish that a
+reported result has been reproduced.
+9. Resource and platform constraints. Reproduction may be infeasible when the original experiment requires
+unavailable accelerators, excessive computation time or memory, or software tied to a specific hardware platform.
+For example, code that depends on CUDA-specific libraries, APIs, or kernels may not run on ROCm without
+porting and validation.
+10. Determining reproduction success. Papers rarely define how closely a reproduced result must match the reported
+value. Differences in metrics, aggregation, or accepted tolerance can therefore make it difficult to determine
+whether reproduction succeeded.
+Existing general-purpose coding agents are insufficient for scientific reproduction because they optimize for software
+completion, such as running a command or passing a test, rather than verifying that the execution represents the
+experiment reported in the paper [7, 8, 6]. An agent may use convenient defaults, reduce the workload, select a fallback
+implementation, or accept partial output as success, producing runnable code without reproducing the intended research
+claim.
+We present Repo2Reproduce, an agentic system designed to preserve the scientific intent of an ML experiment from
+target selection through final result comparison. Repo2Reproduce combines LLM agents with purpose-built skills for
+scientific configuration recovery, execution repair, and result verification, together with tools for paper and repository
+analysis, environment construction, controlled execution, and hardware adaptation when required. A deterministic
+controller enforces stage order, validates typed outputs, and prevents operational repairs from silently changing the
+selected experiment. Repo2Reproduce is a working and evaluated system on an internal roadmap for release to research
+teams across AMD.
+Repo2Reproduce does not claim to make every ML result reproducible. Rather, it addresses a defined subset of the
+broader reproduction problem by selecting a contribution-relevant target, reconciling paper-reported settings with the
+code repository, constructing an executable environment, performing bounded operational repairs, verifying completion,
+extracting metrics, and recording the provenance required to explain the final comparison. When the selected execution
+path contains CUDA-specific components, it can also invoke a ROCm-porting stage and use specialized existing tools
+such as GEAK for eligible Triton-kernel optimization. Hardware migration is therefore one conditional capability
+within the broader agentic system. Challenges outside this scope are reported as explicit assumptions or blockers rather
+than being interpreted as successful reproduction.
+The design reflects three lessons from building end-to-end workflows with general-purpose coding agents. First,
+assigning the complete process to an LLM produced variable stage ordering, skipped steps, and premature conclusions.
+Repo2Reproduce therefore places workflow state, retries, completion rules, and validation under a deterministic
+controller while using agents for bounded interpretation and diagnosis. Second, agents often followed readily available
+README commands or default configurations without verifying that they matched the experimental settings reported
+by the authors. Repo2Reproduce therefore checks the configuration in both directions: it verifies that the execution
+uses the experimental settings reported by the authors, and that every scientifically relevant setting used by the code is
+supported by the paper or explicitly recorded as a conflict, missing detail, or code-derived fallback. Third, portability
+requires separate correctness and performance judgments. A hardware-adapted implementation may preserve numerical
+behavior without preserving performance, so Repo2Reproduce evaluates these outcomes independently and accepts
+optimization proposals only through separate validation and rollback checks.
+We evaluate the complete methodology using Repo2ReproduceBench, a 25-task benchmark covering target selection,
+configuration recovery, environment construction, end-to-end execution, and claim-level comparison. Two tasks
+specifically evaluate cross-hardware portability, while three others assess multi-GPU workload capabilities. Across all
+
+
+25 tasks, Repo2Reproduce increases the claim-level match rate from 52% to 84% compared with a general-purpose
+coding agent. Both portability-focused tasks satisfy the numerical-parity requirements, while their mixed performance
+agreement demonstrates why functional reproduction and performance portability must be reported separately. The
+evaluation is conducted on AMD InstinctTM GPUs.
+Our contributions are:
+1. An end-to-end agentic system for ML research reproduction that integrates target selection, scientific
+configuration recovery, environment construction, controlled execution and repair, and result verification within
+an inspectable workflow.
+2. A methodology for designing agentic systems with reproduction-specific skills and tools that uses typed
+artifacts, ordered workflow stages, and validation checks to control the reproduction process.
+3. Repo2ReproduceBench, a 25-task benchmark for ML research reproduction, covering the complete
+reproduction workflow and including two cross-hardware portability tasks and three multi-GPU workload tasks.
+We use the benchmark to quantitatively and qualitatively evaluate claim-level agreement and successful experiment
+completion.
+2
+Related Work
+Reproducibility in machine learning. Prior studies show that AI papers frequently omit details needed to reconstruct
+methods, data, and experiments, motivating reproducibility checklists and artifact-release practices [1, 2, 3]. These
+efforts primarily improve how authors document experiments. Repo2Reproduce addresses the complementary problem
+faced by a downstream researcher: recovering a claim-level executable specification when the paper and released
+repository remain incomplete or inconsistent.
+Agents for software and machine-learning research. SWE-bench evaluates agents on resolving repository issues,
+while MLAgentBench and MLE-bench evaluate iterative experimentation and machine-learning engineering [7, 9, 10].
+PaperBench evaluates replication of research papers from scratch, and LMR-BENCH evaluates reconstruction of
+masked language-modeling code [8, 11]. Two recent systems are especially close to our setting. AutoReproduce
+mines implicit implementation knowledge from a paper’s citation lineage, uses sampling-based unit tests during
+multi-agent code generation, and introduces a 13-paper benchmark that is also named ReproduceBench [12]. Replica
+constructs 310 redacted-figure tasks from 100 papers and uses a rubric-based judge to post-train Faraday for one-hour,
+compute-constrained figure replication [6]. AutoReproduce primarily evaluates generated code against curated reference
+implementations, whereas Replica permits faithful scaled-down experiments and judges the resulting figure and complete
+rollout. Repo2Reproduce instead starts from the full paper and its official repository, freezes a contribution-grounded
+claim and author-supported protocol, preserves the required aggregation, and evaluates execution on ROCm including
+CUDA-kernel fidelity within a practical single-GPU budget.
+Research-code reproduction on ROCm. Repo2ROCm is the closest prior system, introducing an agentic workflow
+for reproducing research repositories on AMD GPUs [13]. Repo2Reproduce extends this direction with branch-
+specific reproduction ladders, bidirectional scientific–configuration reconciliation, fidelity-preserving kernel porting,
+controller-owned execution, and a claim-level benchmark.
+GPU portability and kernel generation. HIP and HIPIFY support source-level migration of CUDA applications to
+AMD GPUs, but automated translation may require semantic repairs and architecture-specific optimization [14, 15, 16].
+Triton provides a portable language for targeted GPU-kernel rewrites [17]. GEAK uses an agentic feedback loop to
+generate and optimize Triton kernels for AMD GPUs [18]. Repo2Reproduce does not replace these tools; it determines
+when they are appropriate in a scientific reproduction and independently validates whether their output may be retained.
+
+
+3
+Issues Observed with General-Purpose Coding Agents
+3.1
+Issue 1: Agents Should Not Own Workflow State
+In our baseline experiments, a general-purpose coding agent was responsible for the complete reproduction process,
+including selecting an experiment, preparing the environment, executing it, and evaluating the result. We observed agents
+skipping required steps in the reproduction workflow, performing tasks in the wrong order, and carrying incomplete
+information from one step to the next. In some cases, they treated partial execution logs as final results and declared
+the reproduction complete before the experiment had finished. Repo2Reproduce therefore assigns workflow stage
+ordering, validation, retries, and completion decisions to a rule-based Python controller, while agents perform bounded
+interpretation and diagnosis. At each stage, agents return typed outputs that are checked using schemas and validators.
+The controller then determines which stage runs next, whether a repair is allowed, and whether the experiment has
+completed successfully.
+Example: CoMRes. The baseline agent launched the required five-seed ETTh1 experiment but ended its session after
+only the first seed completed while the second was still running [19]. Because workflow completion depended on the
+agent session and no rule-based controller verified that all five seed outputs existed, the agent’s zero exit code triggered
+cleanup of the active container. The remaining seeds never ran, and no five-seed aggregate was produced.
+3.2
+Issue 2: Convenient Configuration Is Not Scientific Evidence
+Scientific settings are commonly distributed across prose, tables, appendices, README files, configuration files, and
+code defaults. General-purpose agents often selected readily available commands or default values without verifying that
+they matched the experiment settings reported in the paper. Repo2Reproduce addresses this problem by first recording
+the selected paper result and its author-reported settings, such as the dataset, model, checkpoint, seeds, and metric, in a
+fixed target specification. It then verifies that the execution uses these settings and that every scientifically relevant value
+used by the code is supported by the paper or explicitly identified as a conflict, missing detail, or code-derived value.
+Example: CoGS. For the five-seed d = 23 experiment, the paper reported a learning rate of 0.01, while the repository
+README specified 0.002 [20]. The baseline agent followed the README value. This illustrates how experimental
+settings distributed across multiple sources can conflict, causing an agent to execute a different experiment and produce
+a result that is not comparable with the paper.
+3.3
+Issue 3: Correctness Does Not Guarantee Performance Portability
+CUDA-to-ROCm migration has two distinct outcomes. A translated or rewritten kernel may preserve the operation
+numerically while failing to reproduce an architecture-specific speed claim. Repo2Reproduce therefore accepts a port
+only after numerical parity, records performance agreement separately, and treats optimization as a subsequent optional
+stage. For eligible Triton rewrites, the system can use GEAK as an external optimization tool, but Repo2Reproduce
+retains authority over task construction, measurements, acceptance, provenance, and rollback. This integration aims to
+reduce performance gaps; the benchmark in this paper does not yet establish that GEAK closes them.
+Example: SageAttention. The ROCm port produced outputs that closely matched the reference implementation,
+showing that the intended attention computation was preserved [21]. However, it processed inputs at only 54% of
+the speed of the local FlashAttention2 implementation, whereas the paper reported that its original kernel was 1.77×
+faster than FlashAttention2. This case shows that a numerically correct port may still fail to reproduce the reported
+performance.
+4
+System Architecture
+The Repo2Reproduce architecture directly reflects the three lessons from our baseline experiments in Section 3. Controller-
+owned execution addresses skipped steps and premature completion, Bidirectional Configuration Reconciliation addresses
+conflicting experimental settings, and separate correctness and performance validation addresses hardware-portability
+
+
+PDF
+Research Paper
+PDF + appendices
+Official Repository
+clone + pin commit
+User-Specified Target
+optional
+Python Controller
+deterministic
+Stage Order
+Validation
+Retries
+Completion
+Target Selection
+Configuration
+Reconciliation
+Bidirectional Configuration
+Reconciliation
+Environment
+Preparation
+ROCm Kernel Porting
+Executor
+Execution Repair
+Execution Failure
+Diagnosis and Repair
+on failure
+≤2 repairs
+Finalization
+Evidence-Grounded Result
+Comparison and Reporting
+Legend
+LLM agent
+Deterministic code
+Skill
+Conditional
+Dispatch + validate
+Stage-Specific Tools
+all stages
+Read
+File discovery
+Text search
+preparation, repair, kernel adaptation
+Write
+Edit
+Shell
+preparation, repair
+Web
+ROCm Container
+isolated, GPU-enabled
+Instinct™MI355X
+ROCm GPU
+runs in
+Final Report
+evidence-linked verdict
+match
+miss
+incomplete run
+blocked target
+Auditable Run Package
+artifacts · logs · patches
+Figure 1: Repo2Reproduce architecture. The paper and repository are transformed into a frozen target, reconciled
+scientific configuration, and ROCm execution package. A controller owns stage transitions, validation, bounded repair,
+execution completion, and finalization. Agents and stage-specific tools operate over persisted artifacts rather than
+carrying mutable workflow state implicitly in an LLM context.
+failures. Repo2Reproduce receives a research paper, the URL of its official code repository, and an optional user-
+specified target experiment to reproduce. It produces a sequence of structured artifacts that document the reproduction
+from selection to final evaluation. The TargetContract identifies the experiment, paper-reported result, metric, and
+author-specified protocol. The ConfigurationAudit records paper-specified requirements for the selected experiment,
+corresponding code paths, selected experimental settings, and unresolved conflicts. The ExecutionManifest specifies the
+container, dependencies, launch script, expected outputs, timeout, and metric extractor. Execution, repair, porting, and
+optional optimization records preserve every attempted change and outcome. The final report compares the measured
+value with the fixed paper target and links its verdict to these authoritative artifacts.
+Each run is performed in an isolated directory containing the parsed paper, pinned repository checkout, manifests, logs,
+patches, and experimental outputs. Persisting these artifacts makes every stage transition inspectable and allows an
+interrupted run to resume from the first missing or invalid stage. Figure 1 presents the end-to-end architecture and the
+flow of evidence between stages.
+4.1
+Target Experiment Selection
+The Target Experiment Selection Agent reads the entire paper, including appendices, but does not inspect or execute
+the repository at this stage. If the user requests a target, the agent follows that result exactly. Otherwise, it selects one
+numerical result representing a central contribution. It records the result, metric, paper value, aggregation, and every
+author-stated protocol detail including dataset, split, model, checkpoint, seeds, sample count, and evaluation coverage
+when available. Each requirement includes a verbatim quotation and paper locator. Missing details remain explicit
+warnings rather than being filled with repository defaults. The resulting TargetContract defines what is to be reproduced.
+4.2
+Configuration Reconciliation
+The configuration conflicts observed in Section 3.2 motivated the purpose-built Bidirectional Configuration Reconcili-
+ation skill. Once the target experiment is fixed, the Configuration Reconciliation Agent applies this skill to prevent
+convenient repository defaults from silently replacing author-reported settings and to determine the exact settings
+required for execution. The skill provides reproduction-specific reasoning guidance and a typed output schema that
+require the agent to examine both paper and code evidence. It first traces the selected repository entry point and execution
+
+
+path to identify every scientifically relevant input consumed by the code, including the dataset and split, preprocessing,
+model, checkpoint, optimization settings, seeds, evaluation parameters, metric, and aggregation procedure.
+The skill is bidirectional because it performs two independent reconciliation passes. In the code-to-paper pass, each
+setting used by the code is compared with the corresponding value or description in the paper. In the paper-to-code
+pass, every setting reported by the authors for the selected experiment is verified against the repository to determine
+whether it is implemented and applied during execution. When the paper and repository disagree, the paper value is
+selected whenever the implementation supports it. Values omitted by the paper are explicitly recorded as code-derived
+values, while unsupported paper settings and unresolved conflicts remain visible rather than being silently replaced.
+The skill produces a ConfigurationAudit that records the paper value, repository value, selected value, supporting
+evidence, and how the value is supplied to the experiment, such as through a command-line argument, configuration key,
+checkpoint, or data artifact. The controller validates this audit before environment preparation and prevents subsequent
+stages from changing the resolved scientific settings without reporting the change.
+4.3
+Environment Preparation
+The Environment Preparation Agent receives the TargetContract and validated ConfigurationAudit and prepares the
+repository for execution. It creates the container definition, pins dependencies, prepares the launch script, defines
+the expected outputs and metric-extraction rule, and runs a bounded smoke test. Operational details such as package
+versions and file paths may be adapted, but the selected dataset, model, checkpoint, seeds, metric, sample count, and
+aggregation procedure cannot be changed.
+The correctness and performance gap observed in Section 3.3 motivated the purpose-built ROCm Kernel-Porting
+skill and separate validation of these two outcomes. When the selected experiment depends on CUDA-specific code,
+the Environment Preparation Agent applies this skill to produce a numerically correct ROCm implementation before
+evaluating its performance separately. The skill uses the port-scan tool to locate source files and build components that
+prevent ROCm execution. It then uses port-hipify, based on AMD HIPIFY, to translate compatible CUDA code and
+report the parts that still require modification [15]. Based on these reports, the skill follows a four-level procedure:
+1. Existing ROCm support: reuse an official or upstream ROCm implementation.
+2. Portable repository path: use an equivalent GPU implementation already provided by the repository.
+3. HIPIFY with repairs: translate the CUDA code and correct the remaining compatibility problems.
+4. Targeted kernel rewrite: rewrite only the code that cannot be translated using a ROCm-compatible kernel
+implementation.
+The agent stops at the first strategy that produces a working implementation with matching numerical behavior.
+Compilation alone is not treated as successful porting. The ported operation and a trusted reference are run on the
+same experiment-relevant inputs, and their outputs are compared using a defined error tolerance. A portable framework
+implementation may provide the reference output, but it cannot replace a custom kernel when that kernel is part
+of the experiment being reproduced. The system retains the scan reports, translation reports, source patches, and
+numerical-comparison results. Matching numerical behavior establishes functional correctness but does not guarantee
+equivalent performance across GPU architectures.
+The output of environment preparation is an ExecutionManifest containing the validated source, container, launch
+script, timeout, expected outputs, reconciled scientific configuration, and metric extractor. The controller validates this
+manifest and verifies that environment preparation has not changed the selected experiment or its scientific settings.
+For an eligible Triton port that passes numerical validation but fails to reproduce a speed-oriented paper result,
+Repo2Reproduce can later invoke GEAK as an existing external optimization tool [18]. The system provides GEAK
+only with the selected kernel sources and fixed correctness and performance tests. It applies the proposed patch to
+a fresh source copy, rejects changes outside the kernel, rechecks numerical correctness and performance, rebuilds
+the environment, and reruns the complete experiment. The patch is retained only when all checks pass. If any check
+fails, the original port is restored. Repo2Reproduce uses GEAK’s optimization capability but does not claim GEAK’s
+kernel-generation method as its own contribution.
+
+
+4.4
+Controller-Owned Execution and Repair
+The skipped steps and premature completion observed in Section 3.1 motivated controller-owned execution. Instead of
+allowing the agent session to determine whether an experiment has finished, the rule-based executor runs the validated
+ExecutionManifest, waits for termination, and verifies the expected outputs. It classifies the run as succeeded, failed,
+timed out, or blocked and extracts the reproduced metric. A detached process, smoke test, or plausible intermediate log
+is not accepted as a completed reproduction.
+When a run fails, the Execution Repair Agent applies the purpose-built Execution Failure Diagnosis and Repair skill.
+The skill examines the complete execution log, missing outputs, environment and execution manifests, repository state,
+and previous repair attempts to identify the cause of failure. It then proposes the smallest targeted correction needed to
+continue the experiment. Permitted repairs include dependency conflicts, container build failures, incorrect launch
+commands, generated configuration errors, metric-extraction problems, and minimal platform-specific source changes.
+The skill is not allowed to change the selected experiment, dataset, scientific settings, metric, seeds, sample count,
+evaluation procedure, or aggregation method. Its typed output records the diagnosis, modified files, source patch, and
+smoke-test evidence. The controller verifies that the TargetContract and ConfigurationAudit remain unchanged, checks
+the proposed patch, and permits another full execution only after the repair passes validation.
+The controller allows at most two repairs, resulting in no more than three full execution attempts. Each attempt is
+archived separately with its logs, outputs, and applied patch so that stale results cannot be mistaken for the latest run.
+Execution stops after success, an invalid or ineffective repair, a repeated failure, or exhaustion of the repair budget.
+4.5
+Finalization
+The Finalization Agent applies the purpose-built Evidence-Grounded Result Comparison and Reporting skill. It
+receives the TargetContract, ConfigurationAudit, execution artifacts, and extracted metric. Before comparing values, the
+skill verifies that the reproduced result uses the same dataset, metric, experimental settings, and aggregation procedure
+as the selected paper result.
+The skill supports individual values, vectors, intervals, and multi-run aggregates. It records the paper and reproduced
+values, comparison method, configuration deviations, unresolved ambiguities, execution status, and supporting evidence
+in a structured final report. The final outcome is reported as a match, miss, incomplete run, or blocked target. These
+checks prevent the agent from declaring success using a different result, metric, or experimental setting.
+5
+Repo2ReproduceBench
+Guided by the needs of ML modeling and ML systems researchers and engineers at AMD, Repo2ReproduceBench
+evaluates whether an agent can reproduce a paper-reported result from the paper and its official repository, rather than
+merely make the repository execute. Modeling researchers need to determine whether a central empirical claim can
+be recovered under the authors’ scientific settings. Systems researchers and engineers additionally need to determine
+whether the released artifact can be built, executed end to end, and adapted to the available software and accelerator
+environment. These needs shaped our selection of conferences, research domains, and task types. The benchmark
+therefore combines scientific claim recovery with practical systems work such as dependency resolution, environment
+construction, complete experiment execution, metric extraction, and, when required, GPU-kernel porting.
+Candidate collection and curation.
+Based on these internal deployment needs, we began with recent papers from
+ICML 2025, ICLR 2025, NeurIPS 2025, and the 2025 ACL ecosystem together with their author-released repositories.
+We sought papers with measurable central claims and repositories representative of the modeling and systems workloads
+relevant to AMD researchers. We considered research-domain diversity separately from execution-workflow diversity
+so that the benchmark would not be dominated by one model family, dataset type, or form of experiment.
+Filtering criteria.
+A paper and its repository were included only when they satisfied the following criteria:
+
+
+• Official implementation: the repository is released or explicitly identified by the paper’s authors.
+• Claim-level target: the paper reports at least one central numerical result that can be tied to a specific experiment,
+metric, and repository execution path.
+• Accessible artifacts: the required source code, datasets, checkpoints, models, and evaluation resources are
+publicly accessible without private credentials or services.
+• Meaningful execution: reproducing the selected result requires running the paper’s method rather than only a
+setup check, smoke test, or unrelated demonstration.
+• Practical compute: Core experiment must be executable using the available AMD InstinctTM MI355X GPUs
+within a practical compute budget. Of the 25 tasks, 22 can be completed on a single GPU within six hours without
+mandatory distributed execution, while the remaining three require multiple GPUs and up to 12 hours.
+• Workflow coverage: the selected set collectively covers training, adaptation, inference, evaluation, certification,
+profiling, and post-training workflows.
+• Scientific diversity: the selected set spans NLP, graph learning, time series, computer vision, generative modeling,
+machine-learning theory, and efficient ML.
+• Portability coverage: two tasks are intentionally selected because their central result depends on CUDA-specific
+kernels, allowing the benchmark to evaluate functional and performance portability.
+Benchmark composition.
+The final benchmark contains 25 tasks, each pairing a paper with its repository: ten
+from ICML, seven from ICLR, four from NeurIPS, and four from the ACL ecosystem. It includes seven NLP
+papers, four graph-learning papers, four time-series papers, three computer-vision papers, three machine-learning
+theory or generative-modeling papers, and four efficient-ML or LLM-compression papers. The workflows include
+full and multi-seed training, checkpoint evaluation, multimodal fine-tuning, unsupervised reconstruction, distillation,
+probabilistic forecasting, continual test-time adaptation, robustness certification, model reprogramming, post-training
+quantization, prompted LLM evaluation, generative-model sampling, profiling, and GPU-kernel porting.
+Task definition and outcome rules.
+For every admitted paper, we define one reproduction task around a numerical
+result that represents a central contribution while remaining feasible under the benchmark budget. The task records the
+paper value, metric, scientific settings, aggregation procedure, and agreement rule before execution. The same paper
+target and repository are used for both Repo2Reproduce and the general-purpose coding-agent baseline. Each task is
+classified as a match, miss, or incomplete. For a scalar result, the relative error is
+Erel = |mrun −mpaper|
+max (|mpaper| , ϵ),
+where mrun is the reproduced value, mpaper is the paper-reported value, and ϵ prevents division by zero. A completed
+scalar result is considered a match when
+Erel ≤τ,
+where τ is the accepted error threshold. We use τ = 0.05 in this study. When the selected claim reports an improvement
+over a named baseline, satisfying the error threshold alone is insufficient: the reproduced result must also preserve
+the reported advantage under a comparable dataset, configuration, metric, and evaluation protocol. Vector, interval,
+structural, and aggregated results use predeclared task-specific agreement rules. A completed comparable result outside
+its agreement rule is a miss, whereas a failed run, partial protocol, incomplete seed set, or absent comparable output is
+classified as incomplete.
+Portability-focused tasks.
+NSNQuant and SageAttention specifically evaluate cases in which the selected contribution
+depends on a custom CUDA kernel that cannot execute directly on AMD hardware [22, 21]. These tasks remain
+part of the same 22-task benchmark but are additionally assessed along two dimensions. Kernel fidelity requires
+a GPU-kernel implementation, a source-to-port record, and numerical agreement with a trusted reference under a
+
+
+task-specific tolerance. Performance agreement compares the locally measured throughput, speedup, or overhead
+ratio with the corresponding claim reported in the paper. Reporting these dimensions separately prevents a numerically
+correct but poorly optimized port from being presented as a complete performance reproduction.
+0
+20
+40
+60
+80
+100
+120
+140
+USD
+✗  LayerDAG
+✓  Benign Attention
+✓  BookCoref
+✓  SDFT
+✓  AskQE
+✓  OPSD
+✓  Robustness Reprogramming
+✓  GrokFormer
+✓  CoGS
+✓  MCNC
+✓  HyMN
+✓  TimeEmb
+✓  Convolutional Diffusion
+✗  VerbalizED
+✓  QPCert
+✓  FLoRIST
+✓  MM-ArgFallacy
+✗  DAIL
+✓  CATCH
+✓  KFF
+✗  TimeMCL
+✓  SkipKV
+✓  CoMRes
+✓  ReferSplat
+✓  NSNQuant
+✓  SageAttention
+✓  FlatQuant
+✓  APB
+$9.43
+$15.04
+$15.64
+$12
+$16.30
+$17.95
+$15
+$18.97
+$19.28
+$19.46
+$16
+$22.82
+$13
+$23.28
+$13
+$23.57
+$13
+$23.72
+$14
+$23.94
+$18
+$26.40
+$20
+$31.38
+$17
+$31.74
+$24
+$34.30
+$18
+$13
+$35.84
+$25
+$39.66
+$32
+$44.22
+$35
+$46.64
+$14
+$28
+$47.54
+$34
+$48.40
+$45
+$52.97
+$47
+$56.79
+$22
+$39
+$71.73
+$64
+$72.42
+$46
+$67
+$128.27
+Agent budget spent
+0
+50
+100
+150
+200
+250
+300
+350
+400
+450
+minutes
+9 m
+16 m
+26 m
+1 h 05 m
+18 m
+57
+383
+7 h 30 m
+28 m
+24 m
+39 m
+98
+2 h 06 m
+29 m
+48 m
+174
+3 h 20 m
+168
+3 h 16 m
+45 m
+163
+3 h 12 m
+44 m
+49
+148
+3 h 56 m
+36 m
+44
+1 h 25 m
+32 m
+51 m
+74
+49
+2 h 16 m
+46
+1 h 20 m
+44
+1 h 23 m
+135
+2 h 46 m
+52
+1 h 34 m
+43
+58
+1 h 56 m
+Wall-clock time
+Pipeline stage
+Target selection
+Configuration audit
+Environment preparation
+Execution repair
+Execution
+GEAK optimization
+Finalization
+Run outcome
+✔
+Succeeded (run completed)
+✘
+Failed
+Figure 2: Agent budget (left, USD) and wall-clock time (right) consumed by Repo2Reproduce for each of the 25 papers,
+broken down by pipeline stage. Papers are ordered by cost of running Repo2Reproduce. Execution time is not charged
+to the agent budget. GEAK kernel optimization was run only for APB and SageAttention.
+6
+Experimental Setup
+We compare Repo2Reproduce against a general-purpose coding-agent baseline. Both the baseline and Repo2Reproduce
+use Claude Code v2.1.280 through the Claude Agent SDK v0.2.181, with Claude Opus 4.8 as the underlying model.
+Both systems receive the same paper, official repository, and optionally target experiment.
+Experiments are executed on AMD InstinctTM MI355X accelerators. Three multi-GPU training tasks are assigned eight
+GPUs each, while the remaining tasks are assigned one GPU. Each run has a total agent budget of $100, with a limit of
+
+
+Table 1: Claim-level reproduction outcomes for the Claude Code baseline and our Repo2Reproduce agent across all 25
+Repo2ReproduceBench tasks. Both use Claude Opus 4.8 for the LLM calls
+System
+Match
+Miss Incomplete
+Claude Code (baseline) 13 (52%) 9 (36%)
+3 (12%)
+Repo2Reproduce
+21 (84%) 4 (16%)
+0 (0%)
+200 turns per agent session. Of the 25 Repo2ReproduceBench tasks, the single-GPU tasks receive a six-hour execution
+limit, while the three multi-GPU training tasks receive twelve hours.
+7
+Results and Discussion
+7.1
+Quantitative Evaluation
+Table 1 reports the paired outcomes across all 25 Repo2ReproduceBench tasks. The Claude Code baseline matches 13
+targets, misses nine, and leaves three incomplete. Repo2Reproduce matches 21 targets, misses four, and leaves none
+incomplete. Its claim-level match rate is therefore 84%, compared with 52% for the baseline. These measurements
+quantify the integrated system under the benchmark protocol; they do not isolate the causal effect of an individual skill,
+tool, or validation rule.
+The specific portability-focused tasks execute a GPU-kernel implementation and satisfy their recorded numerical-parity
+criteria. Performance agreement is mixed. The source papers report NVIDIA measurements whereas the reproductions
+use AMD GPUs, so these ratios characterize the current ports and local baselines rather than architecture-independent
+equivalence. For SageAttention, GEAK improves separately packaged kernels, but the complete pipeline does not
+reproduce the paper’s reported speedup.
+In Figure 2, we also show the agent budget (left, in US Dollars) and wall-clock time (right, in minutes) consumed by
+Repo2Reproduce for each of the 25 papers, broken down by pipeline stage.
+7.2
+Reproduction Case Studies
+We use representative cases to show how Repo2Reproduce addresses configuration conflicts, incomplete execution,
+claim-level interpretation, and cross-hardware portability. For each case, we identify the selected paper result, the
+baseline outcome, the relevant Repo2Reproduce skill, tool, or design mechanism, and the final comparison.
+7.2.1
+Recovering Author-Reported Experimental Settings
+CoGS.
+CoGS studies how neural networks compose global solutions through learned algebraic objects [20]. The
+selected target is the five-seed d = 23 experiment from Table 2, which reports the solution-distribution vector
+47.07/11.31/39.80/1.82 and err6 = 4.80. The baseline selected the README learning rate of 0.002 instead of the
+paper-supported value of 0.01, then compared stale notebook values rather than its own output and produced no valid
+paper-comparable result. The Bidirectional Configuration Reconciliation skill identified the conflict, mapped 0.01 to
+the executable configuration, and preserved the remaining paper-reported settings. Repo2Reproduce completed all five
+seeds, reproduced the four distribution values exactly, and obtained err6 = 4.82, a 0.42% difference from the target.
+Convolutional Diffusion.
+Convolutional Diffusion develops an analytic explanation of creativity in convolutional
+diffusion models [23]. The selected Table 1 MNIST experiment reports median pixelwise Pearson correlation r = 0.94
+over 100 samples using 150 network steps. The baseline evaluated only 50 samples and reported r2 = 0.858,
+which changes both the required sample count and the metric. The Bidirectional Configuration Reconciliation skill
+recovered the sample count, unsquared metric, and network-step setting and mapped them to the evaluation command.
+
+
+Repo2Reproduce completed three 100-sample runs and obtained r = 0.927941 ± 0.000248, a 1.28% difference from
+the paper target.
+Self-Distillation Fine-Tuning.
+Self-Distillation Enables Continual Learning introduces on-policy Self-Distillation
+Fine-Tuning (SDFT) for acquiring new skills while preserving prior capabilities [24]. The selected target is the
+Qwen2.5-7B-Instruct Science Q&A result from Table 5, where SDFT reports 70.2% accuracy compared with 66.2% for
+SFT. The baseline obtained 66.27%, a 5.60% relative difference from the target and effectively no improvement over
+SFT. It used a single seed instead of the paper’s three-seed mean, limited training rollouts to 1024 rather than 2048
+tokens, and converted the repository’s 10% warmup ratio into 16 steps instead of using the paper-specified fixed 10 steps.
+It also replaced colocated vLLM generation with Hugging Face generation, which disabled the configured truncated
+importance-sampling correction, and replaced the released vLLM evaluator with a custom Hugging Face evaluator. The
+Bidirectional Configuration Reconciliation skill identified the paper–code conflicts, restored the 2048-token rollout
+limit and fixed 10-step warmup, preserved colocated vLLM generation and importance-sampling correction on ROCm,
+and externally orchestrated the required three-seed aggregation. Repo2Reproduce obtained 69.03%, a 1.66% relative
+difference from the paper target, while preserving SDFT’s reported advantage over SFT.
+7.2.2
+Preventing Premature Experiment Termination
+CoMRes.
+CoMRes demonstrates the workflow-state failure described in Section 3.1. It applies consensus promotion
+across multiple resolutions to semi-supervised time-series forecasting [19]. The selected ETTh1 experiment uses
+lookback and horizon 96 and reports a five-seed ensemble MSE of 0.379 ± 0.001, compared with 0.382 for the MRes
+baseline. The general-purpose agent completed one seed, exited while the second was still running, and produced no
+aggregate. Repo2Reproduce addresses this failure through controller-owned workflow execution. Its rule-based Python
+controller records all five seeds and the aggregate as required outputs in the ExecutionManifest, runs the experiment
+independently of the agent session, and refuses to declare completion until those outputs are present and validated. The
+completed run produced 0.378143 ± 0.001639 MSE, a 0.23% difference from the target, while preserving the paper’s
+advantage over MRes.
+7.2.3
+Preserving Comparative Claims During Evaluation
+GrokFormer.
+GrokFormer combines graph Fourier analysis with Kolmogorov-Arnold networks for node classification
+[25]. The selected ten-run Cora result reports 89.57 accuracy and claims an improvement over HiGCN at 89.23. The
+reproduced value was 88.8998, only 0.75% below the target. The baseline classified it as a match using numerical
+proximity alone. Repo2Reproduce’s Evidence-Grounded Result Comparison and Reporting skill also checked the
+comparative claim and found that the reproduced value no longer exceeded 89.23. It therefore returned a miss, preserving
+the meaning of the paper’s claim rather than reporting a misleading match.
+7.2.4
+Cross-Hardware Reproduction from CUDA to ROCm
+For validated but slow ROCm kernel ports, Repo2Reproduce can invoke GEAK as an external optimization tool
+[18]. GEAK uses inference-time sequential and parallel scaling, so a larger optimization budget permits more
+candidate-generation and refinement attempts and can increase the chance of finding a faster valid kernel. Additional
+budget does not guarantee improvement. Repo2Reproduce independently checks every proposed kernel for numerical
+correctness and performance before retaining it.
+NSNQuant.
+NSNQuant introduces low-bit vector quantization to reduce KV-cache memory and improve inference
+throughput [22]. The selected experiment compares FP16 with NSNQuant-2b and reports approximately 3× throughput
+with a 4× larger batch size. The baseline did not produce a kernel-faithful ROCm implementation or a comparable
+result. Repo2Reproduce used the ROCm Kernel-Porting skill, port-scan, HIPIFY, and targeted repairs to preserve the
+VQ kernel. Only 0.0488% of 8,192 output codes differed from the reference, below the 2% parity tolerance. On an
+MI325X, the port achieved 4.46× throughput and a 3× larger batch size. It therefore preserved numerical behavior and
+exceeded the paper’s throughput ratio, but did not reproduce the reported batch-size ratio.
+
+
+SageAttention.
+SageAttention proposes quantized attention kernels for accurate and efficient transformer inference
+[21, 26]. The selected experiment reports a 1.77× throughput advantage for its INT8 kernel over FlashAttention-2 on
+an RTX 4090. The baseline could not build the CUDA-specific implementation and produced no result. The ROCm
+Kernel-Porting skill of Repo2Reproduce detected code that could not be translated directly and produced a Triton rewrite.
+The port achieved cosine similarity 0.999921 and relative L1 error 0.0125 against FlashAttention2, but reached only
+between 140.7 and 142.7 TOPS, compared with between 324.9 and 326.4 TOPS for FlashAttention-2 on the same AMD
+GPU. However, with GEAK raised the above Triton port to 436.0 TOPS, or 1.13× the local FlashAttention-2 result.
+GEAK therefore recovered competitive local kernel performance but did not reproduce the paper’s 1.77× advantage.
+APB.
+APB accelerates distributed long-context prefill by passing compressed context blocks across GPUs [27]. The
+selected target is the 34.07 ms attention time per Transformer block reported in Table 16 for Llama-3.1-8B with a
+128K-token input across eight A800 hosts. The original implementation relied on CUDA-specific attention kernels
+and could not run directly on AMD GPUs. The baseline agent did not produce a valid ROCm port and therefore
+yielded no comparable result. The ROCm Kernel-Porting skill identified 114 translation blockers and produced a
+Triton rewrite with the required anchor and passing mask. The port matched an FP32 reference with relative L2 error
+2.1 × 10−3. On the isolated per-host kernel shape, the paper, APB reduces attention time from 664 ms (FlashAttention-2
+on A800) to 34.07 ms, a 19.5× reduction. On the MI325X, FlashAttention-2 takes 287 ms on the same input, and the
+GEAK-optimized APB kernel takes 20.64 ms, a 13.9× reduction successfully.
+8
+Limitations
+The 25-task aggregate evaluates the integrated system and does not isolate the causal effect of every skill or tool. The
+qualitative cases reveal concrete failure modes, but broader component ablations and repeated agent runs are needed.
+The 2% tolerance rule is a reporting policy, not a statistical test, and paper results differ in run variance, seed count, and
+metric semantics. The two portability-focused benchmark tasks and the additional APB case are too few to characterize
+CUDA-to-ROCm migration generally. Numerical parity does not ensure that a kernel is performance-optimized, and
+cross-vendor timing comparisons remain architecture-dependent. The reported GEAK improvements are kernel-specific
+and do not establish end-to-end gains across workloads. A larger optimization budget permits more search but does not
+guarantee a faster valid kernel. Finally, Repo2Reproduce is on an internal deployment roadmap rather than in broad
+production use; user adoption, operational reliability, cost, and organizational impact remain to be measured. Results
+use one general-purpose-agent baseline; future work should include multiple models, repeated stochastic runs, cost
+measurements, and blinded human review.
+9
+Conclusion
+Repo2Reproduce treats reproduction as preservation of a scientific contract across paper interpretation, repository
+analysis, environment preparation, execution, and reporting. Three implementation lessons shaped the system: agents
+should not own workflow state, convenient defaults are not scientific evidence, and functional portability is not
+performance portability. Prompt-based skills interpret evidence, while the controller owns stage transitions, typed
+validation, bounded repair, execution completion, provenance, and rejection behavior.
+On Repo2ReproduceBench, the system improves the core match rate from 52% to 84% and reduces incomplete runs
+from three to zero. The porting extension further shows that numerical fidelity and performance agreement are distinct
+outcomes. Repo2Reproduce uses existing specialized tools, such as GEAK, within this controlled methodology to
+further boost its performance in reproducing results. The next step here is to expose this auditable workflow broadly
+within AMD and also the overall developer community while also improving on reliability, cost, and user experience in
+a range of different use cases.
+
+
+References
+[1] Odd Erik Gundersen and Sigbjørn Kjensmo. State of the art: Reproducibility in artificial intelligence. Proceedings
+of the AAAI Conference on Artificial Intelligence, 32(1):1644–1651, 2018. doi: 10.1609/aaai.v32i1.11503. URL
+https://doi.org/10.1609/aaai.v32i1.11503.
+[2] Odd Erik Gundersen, Yolanda Gil, and David W. Aha. On reproducible AI: Towards reproducible research, open
+science, and digital scholarship in AI publications. AI Magazine, 39(3):56–68, 2018. doi: 10.1609/aimag.v39i3.
+2816. URL https://doi.org/10.1609/aimag.v39i3.2816.
+[3] Joelle Pineau, Philippe Vincent-Lamarre, Koustuv Sinha, Vincent Larivière, Alina Beygelzimer, Florence d’Alché
+Buc, Emily Fox, and Hugo Larochelle. Improving reproducibility in machine learning research (a report from
+the NeurIPS 2019 reproducibility program). Journal of Machine Learning Research, 22(164):1–20, 2021. URL
+https://jmlr.org/papers/v22/20-303.html.
+[4] Edward Raff. A step toward quantifying independently reproducible machine learning research. In Advances in
+Neural Information Processing Systems, volume 32, pages 5485–5495, 2019. URL https://proceedings.neurip
+s.cc/paper/2019/hash/c429429bf1f2af051f2021dc92a8ebea-Abstract.html.
+[5] Iordanis Fostiropoulos, Bowman Brown, and Laurent Itti. Reproducibility requires consolidated artifacts, 2023.
+URL https://arxiv.org/abs/2305.12571.
+[6] Damon Falck, Samer Sabri, Anja Surina, Thom Foster, Anya Sims, Sam Devlin, Dylan Rogers, Tantum Collins,
+Kaloyan Aleksiev, Louis Kirsch, and Edward Hughes. Training AI scientists to replicate research. arXiv preprint
+arXiv:2608.13331, 2026. URL https://arxiv.org/abs/2608.13331.
+[7] Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir Press, and Karthik R. Narasimhan.
+SWE-bench: Can language models resolve real-world GitHub issues? In The Twelfth International Conference on
+Learning Representations, 2024. URL https://openreview.net/forum?id=VTF8yNQM66.
+[8] Giulio Starace, Oliver Jaffe, Dane Sherburn, James Aung, Jun Shern Chan, Leon Maksin, Rachel Dias, Evan Mays,
+Benjamin Kinsella, Wyatt Thompson, Johannes Heidecke, Amelia Glaese, and Tejal Patwardhan. PaperBench:
+Evaluating AI’s ability to replicate AI research. In Proceedings of the 42nd International Conference on Machine
+Learning, volume 267 of Proceedings of Machine Learning Research, pages 56843–56873. PMLR, 2025. URL
+https://proceedings.mlr.press/v267/starace25a.html.
+[9] Qian Huang, Jian Vora, Percy Liang, and Jure Leskovec. MLAgentBench: Evaluating language agents on
+machine learning experimentation. In Proceedings of the 41st International Conference on Machine Learning,
+volume 235 of Proceedings of Machine Learning Research, pages 20271–20309. PMLR, 2024. URL https:
+//proceedings.mlr.press/v235/huang24y.html.
+[10] Jun Shern Chan, Neil Chowdhury, Oliver Jaffe, James Aung, Dane Sherburn, Evan Mays, Giulio Starace, Kevin Liu,
+Leon Maksin, Tejal Patwardhan, Lilian Weng, and Aleksander Mądry. MLE-bench: Evaluating machine learning
+agents on machine learning engineering. In The Thirteenth International Conference on Learning Representations,
+2025. URL https://openreview.net/forum?id=6s5uXNWGIh.
+[11] Shuo Yan, Ruochen Li, Ziming Luo, Zimu Wang, Daoyang Li, Liqiang Jing, Kaiyu He, Peilin Wu, Juntong
+Ni, George Michalopoulos, Yue Zhang, Ziyang Zhang, Mian Zhang, Zhiyu Chen, and Xinya Du. LMR-
+BENCH: Evaluating LLM agent’s ability on reproducing language modeling research. In Proceedings of the
+2025 Conference on Empirical Methods in Natural Language Processing, pages 6164–6186. Association for
+Computational Linguistics, 2025. doi: 10.18653/v1/2025.emnlp-main.314. URL https://aclanthology.org/202
+5.emnlp-main.314/.
+[12] Xuanle Zhao, Zilin Sang, Yuxuan Li, Qi Shi, Weilun Zhao, Shuo Wang, Duzhen Zhang, Xu Han, Zhiyuan Liu, and
+Maosong Sun. AutoReproduce: Automatic AI experiment reproduction with paper lineage. In Proceedings of the
+64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers), 2026. URL
+https://aclanthology.org/2026.acl-long.1001/.
+
+
+[13] Gaurav Sarkar, Umang Pandey, Pratik Prabhanjan Brahma, Zicheng Liu, and Emad Barsoum. REPO2ROCM:
+An agentic system for reproducing research code on AMD ROCm GPUs. In Pepa Atanasova, Gholamreza
+Haffari, and Minghan Wang, editors, Proceedings of the 2026 Conference on Empirical Methods in Natural
+Language Processing: Industry Track, pages 2265–2278, Budapest, Hungary, October 2026. Association for
+Computational Linguistics. ISBN 979-8-89176-460-6. doi: 10.18653/2026.emnlp-industry.134. URL
+https://aclanthology.org/2026.emnlp-industry.134/.
+[14] Advanced Micro Devices, Inc. Porting CUDA code to HIP. AMD ROCm HIP documentation, 2026. URL
+https://rocm.docs.amd.com/projects/HIP/en/latest/how-to/hip_porting_guide.html. Accessed 2026-10-16.
+[15] Advanced Micro Devices, Inc. HIPIFY documentation. AMD ROCm documentation, 2026. URL https:
+//rocm.docs.amd.com/projects/HIPIFY/en/latest/. Accessed 2026-10-16.
+[16] Jun Chen, Xule Zhou, and Hyesoon Kim. CuPBoP-AMD: Extending CUDA to AMD platforms. In Proceedings
+of the SC ’23 Workshops of the International Conference on High Performance Computing, Network, Storage, and
+Analysis, pages 1093–1104. Association for Computing Machinery, 2023. doi: 10.1145/3624062.3624185. URL
+https://doi.org/10.1145/3624062.3624185.
+[17] Philippe Tillet, H. T. Kung, and David Cox. Triton: An intermediate language and compiler for tiled neural
+network computations. In Proceedings of the 3rd ACM SIGPLAN International Workshop on Machine Learning
+and Programming Languages, pages 10–19. Association for Computing Machinery, 2019. doi: 10.1145/3315508.
+3329973. URL https://doi.org/10.1145/3315508.3329973.
+[18] Jianghui Wang, Vinay Joshi, Saptarshi Majumder, Xu Chao, Bin Ding, Ziqiong Liu, Pratik Prabhanjan Brahma,
+Dong Li, Zicheng Liu, and Emad Barsoum. GEAK: Introducing triton kernel AI agent & evaluation benchmarks.
+arXiv preprint arXiv:2507.23194, 2025. doi: 10.48550/arXiv.2507.23194. URL https://arxiv.org/abs/2507.2
+3194.
+[19] Yunju Cho and Jay-Yoon Lee. CoMRes: Semi-supervised time series forecasting utilizing consensus promotion
+of multi-resolution. In The Thirteenth International Conference on Learning Representations, 2025. URL
+https://openreview.net/forum?id=bRa4JLPzii.
+[20] Yuandong Tian. Composing global solutions to reasoning tasks via algebraic objects in neural nets. In Advances
+in Neural Information Processing Systems, volume 38, 2025. URL https://proceedings.neurips.cc/paper_fil
+es/paper/2025/hash/666c3cae2f4d0cd796d2113fb797f38d-Abstract-Conference.html.
+[21] Jintao Zhang, Jia Wei, Pengle Zhang, Jun Zhu, and Jianfei Chen. SageAttention: Accurate 8-bit attention for
+plug-and-play inference acceleration. In The Thirteenth International Conference on Learning Representations,
+2025. URL https://proceedings.iclr.cc/paper_files/paper/2025/hash/b286c344d38e10d2466c0514b78e2f36
+-Abstract-Conference.html.
+[22] Donghyun Son, Euntae Choi, and Sungjoo Yoo. NSNQuant: A double normalization approach for calibration-free
+low-bit vector quantization of KV cache. In Advances in Neural Information Processing Systems, volume 38,
+pages 48151–48186, 2025. doi: 10.52202/085713-1436. URL https://proceedings.neurips.cc/paper_files/p
+aper/2025/hash/3d8ee933c215fbb7b4d1948ff4906299-Abstract-Conference.html.
+[23] Mason Kamb and Surya Ganguli. An analytic theory of creativity in convolutional diffusion models. In Proceedings
+of the 42nd International Conference on Machine Learning, volume 267 of Proceedings of Machine Learning
+Research, pages 28795–28831. PMLR, 2025. URL https://proceedings.mlr.press/v267/kamb25a.html.
+[24] Idan Shenfeld, Mehul Damani, Jonas Hübotter, and Pulkit Agrawal. Self-distillation enables continual learning,
+2026. URL https://arxiv.org/abs/2601.19897.
+[25] Guoguo Ai, Guansong Pang, Hezhe Qiao, Yuan Gao, and Hui Yan. GrokFormer: Graph fourier kolmogorov-arnold
+transformers. In Proceedings of the 42nd International Conference on Machine Learning, volume 267 of
+Proceedings of Machine Learning Research, pages 21277–21296. PMLR, 2025. URL https://proceedings.mlr.
+press/v267/ai25d.html.
+
+
+[26] Jintao Zhang, Haofeng Huang, Pengle Zhang, Jia Wei, Jun Zhu, and Jianfei Chen. SageAttention2: Efficient
+attention with thorough outlier smoothing and per-thread INT4 quantization. In Proceedings of the 42nd
+International Conference on Machine Learning, volume 267 of Proceedings of Machine Learning Research, pages
+75097–75119. PMLR, 2025. URL https://proceedings.mlr.press/v267/zhang25ae.html.
+[27] Yuxiang Huang, Mingye Li, Xu Han, Chaojun Xiao, Weilin Zhao, Ao Sun, Hao Zhou, Jie Zhou, Zhiyuan Liu, and
+Maosong Sun. APB: Accelerating distributed long-context inference by passing compressed context blocks across
+GPUs. In Wanxiang Che, Joyce Nabende, Ekaterina Shutova, and Mohammad Taher Pilehvar, editors, Proceedings
+of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers), pages
+10708–10727, Vienna, Austria, July 2025. Association for Computational Linguistics. ISBN 979-8-89176-251-0.
+doi: 10.18653/v1/2025.acl-long.525. URL https://aclanthology.org/2025.acl-long.525/.
+A
+Appendix
+For auditability, we list all 22 papers included in Repo2ReproduceBench together with their publication venues and
+official code repositories.
+A.1
+Benchmark
+• QPCert (ICLR 2025): Exact Certification of (Graph) Neural Networks Against Label Poisoning. Code: link.
+• CoMRes (ICLR 2025): Semi-Supervised Time Series Forecasting Utilizing Consensus Promotion of Multi-
+Resolution. Code: link.
+• CoGS (NeurIPS 2025): Composing Global Solutions to Reasoning Tasks via Algebraic Objects in Neural Nets.
+Code: link.
+• MM-ArgFallacy (ArgMining 2025): Leveraging Context for Multimodal Fallacy Classification in Political
+Debates. Code: link.
+• CATCH (ICLR 2025): Channel-Aware Multivariate Time Series Anomaly Detection via Frequency Patching.
+Code: link.
+• KFF (NeurIPS 2025): Class-aware Domain Knowledge Fusion and Fission for Continual Test-Time Adaptation.
+Code: link.
+• Convolutional Diffusion (ICML 2025): An Analytic Theory of Creativity in Convolutional Diffusion Models.
+Code: link.
+• ReferSplat (ICML 2025): Referring Segmentation in 3D Gaussian Splatting. Code: link.
+• Robustness Reprogramming (ICLR 2025): Robustness Reprogramming for Representation Learning. Code:
+link.
+• TimeEmb (NeurIPS 2025): A Lightweight Static-Dynamic Disentanglement Framework for Time Series
+Forecasting. Code: link.
+• MCNC (ICLR 2025): Manifold-Constrained Reparameterization for Neural Compression. Code: link.
+• HyMN (ICML 2025): Balancing Efficiency and Expressiveness: Subgraph GNNs with Walk-Based Centrality.
+Code: link.
+
+
+• Benign Attention (ICML 2025): Benign Overfitting in Token Selection of Attention Mechanism. Code: link.
+• GrokFormer (ICML 2025): Graph Fourier Kolmogorov-Arnold Transformers. Code: link.
+• TimeMCL (ICML 2025): Winner-takes-all for Multivariate Probabilistic Time Series Forecasting. Code: link.
+• FlatQuant (ICML 2025): Flatness Matters for LLM Quantization. Code: link.
+• LayerDAG (ICLR 2025): A Layerwise Autoregressive Diffusion Model for Directed Acyclic Graph Generation.
+Code: link.
+• FLoRIST (MLSys 2026): Singular Value Thresholding for Efficient and Accurate Federated Fine-Tuning of
+Large Language Models. Code: link.
+• SkipKV (MLSys 2026): Selective Skipping of KV Generation and Storage for Efficient Inference with Large
+Reasoning Models. Code: link.
+• SageAttention2 (ICML 2025): SageAttention2: Efficient Attention with Thorough Outlier Smoothing and
+Per-thread INT4 Quantization. Paper: link. Code: link.
+• NSNQuant (NeurIPS 2025): NSNQuant: A Double Normalization Approach for Calibration-Free Low-Bit Vector
+Quantization of KV Cache. Paper: link. Code: link.
+• APB (ACL 2025): APB: Accelerating Distributed Long-Context Inference by Passing Compressed Context Blocks
+across GPUs. Paper: link. Code: link.
+• SDFT (ICML 2026): Self-Distillation Enables Continual Learning. Paper: link. Code: link.
+• OPSD (ICML 2026): Self-Distilled Reasoner: On-Policy Self-Distillation for Large Language Models. Paper:
+link. Code: link.
+• SDPO (ICML 2026): Reinforcement Learning via Self-Distillation. Paper: link. Code: link.
+A.2
+Skills
+Repo2Reproduce uses three principal skills to preserve the scientific intent of an experiment while agents inspect and
+modify research repositories.
+01
+CONFIGURATION RECONCILIATION
+The Bidirectional Configuration Reconciliation skill constructs one canonical ledger of the scientific inputs used by the selected
+experiment. Paper values are preferred whenever the implementation can accept them; conflicts and missing details remain
+explicit.
+CODE →PAPER
+Every scientific input consumed by the selected code path is looked up in the paper.
+PAPER →CODE
+Every paper requirement for the selected target is located in the repository.
+SELECTION RULE
+Prefer the author-reported value whenever the existing implementation can accept it.
+Each paper value must have a verbatim quotation and locator. Each code value must have a repository-relative path and matching
+source snippet. Code-derived defaults absent from the paper are reported as assumptions rather than paper evidence.
+
+
+02
+ROCm KERNEL PORTING
+Ordered porting and fallback policy. The skill preserves the paper’s computation, numerical formats, and hyperparameters
+while adapting only the kernels reached by the selected experiment.
+1. Existing ROCm support. Use an official or upstream ROCm implementation of the same computation, including an existing ROCm
+backend already used by the model. No rewrite is performed when this path succeeds. 2. Portable repository path. Use an existing
+Triton or other GPU-kernel implementation already provided by the repository. Eager PyTorch operations do not qualify as a port of a
+custom fused, quantized, or sparse kernel. 3. HIPIFY with targeted repairs. Translate compatible CUDA sources using official AMD
+HIPIFY. Repair remaining CUDA APIs, build flags, architecture checks, shared-memory limits, and 32-lane assumptions before compiling
+with hipcc. 4. Targeted Triton rewrite. When inline PTX, CUTLASS, or NVIDIA-specific instructions cannot be translated, rewrite
+only the kernels launched by the selected experiment in Triton. Data formats, packing, and accumulation precision remain unchanged.
+NO SILENT FALLBACK
+A paper-specific kernel cannot be disabled or replaced by convenient PyTorch code merely to make the experiment execute.
+NUMERICAL ACCEPTANCE
+Compilation is insufficient. The port must match a trusted reference on the experiment’s shapes and data types within a predefined tolerance.
+PERFORMANCE ACCEPTANCE
+For speed claims, the timed execution must reach the ported kernel. Numerical fidelity and performance agreement are reported separately.
+PyTorch may construct inputs, provide the parity reference, or execute a full-precision baseline, but it cannot replace the paper’s
+custom kernel in the reproduced path.
+03
+RESULT COMPARISON
+The Evidence-Grounded Result Comparison skill compares the deterministic execution result with the frozen paper target. It
+verifies the metric, units, aggregation, required seeds or runs, accepted tolerance, and any applicable baseline claim before
+assigning a verdict.
+run_incomplete
+Execution failed or the required protocol did not complete.
+needs_review
+Units, aggregation, or comparison semantics remain ambiguous.
+match
+The result is within tolerance and preserves the reported baseline advantage when one applies.
+miss
+The result is outside tolerance or loses the reported baseline advantage.
+The final report also records paper-missing assumptions, configuration deviations, operational repairs, implementation
+substitutions, and unresolved evidence gaps.
+A.3
+Tools
+CORE TOOLS
+Evidence inspection. Read, Glob, and Grep inspect the parsed paper and pinned repository without executing research code.
+Paper and repository intake. OpenDataLoader PDF produces page-grounded Markdown and structured JSON. Repository
+utilities clone and pin the official source and preserve a pristine baseline for patch comparison. Kernel porting. port-scan
+detects CUDA-specific constructs such as inline PTX, CUTLASS dependencies, architecture checks, and warp-size assumptions.
+port-hipify translates a repository copy using official AMD HIPIFY without modifying the original checkout. Controlled
+execution. Docker provides isolated ROCm execution. The deterministic executor validates the manifest, waits for completion,
+checks the declared outputs, and extracts the reproduced metric. Optional optimization. GEAK may optimize an eligible Triton
+port after numerical parity has passed. Its patch is retained only after independent correctness, source-scope, and performance
+checks.

@@ -1,0 +1,979 @@
+urgap - unified resource governance and data 
+provenance
+Christian Fufezan
+GSK - RDTech - Data Engineering
+Faculty of Engineering Sciences - 
+Heidelberg University
+Tristan Ranff
+GSK - RDTech - Data Engineering
+Faculty of Engineering Sciences - 
+Heidelberg University
+Valentin Petzold
+GSK - RDTech - Data Engineering
+Faculty of Engineering Sciences - 
+Heidelberg University
+Manuel Kösters
+Department of Science - University 
+Bern
+GSK - RDTech - Data Engineering
+Artyom Vlasov
+GSK - RDTech - Data Engineering
+Sebastian A. Leidel
+Department of Science
+University Bern
+Stefan Schulze
+Gosnell School of Life Sciences
+Rochester Institute of Technology
+Abstract—Data intensive research now depends on repeated 
+processing of large file collections, yet current practice often 
+duplicates effort and obscures lineage. We describe urgap, a 
+cloud-native framework for file-based data engineering that 
+makes identity and provenance intrinsic to every artifact. To 
+achieve this, urgap relies on location-agnostic data identity 
+captured by the urgap canonical file signature (ucfs) and “Prove­
+nance as Code” (PaC) architecture. Outputs carry their own 
+history, enabling safe reuse and automatic skipping of redundant 
+steps across projects and platforms. Furthermore, urgap enables 
+standardized microservices and exposure of all encapsulated 
+processes as RESTful endpoints and Model Context Protocol 
+(MCP) servers, the executors of modern agentic AI approaches. 
+This paper presents urgap as an open-source foundation for 
+file-based data engineering that facilitates standardized data 
+provenance, aligns with FAIR principles, and addresses the 
+increasingly distributed nature of data generation and consump­
+tion in rapidly developing environments. It reduces operational 
+costs and environmental impact while enhancing adaptability to 
+emerging technologies and ensuring compatibility across cloud 
+providers and orchestration platforms.
+Index Terms—data engineering, data analysis, data prove­
+nance, agentic-AI, model context protocol, ucfs, Provenance as 
+Code, PaC
+Corresponding authors CF and TR. Authors CF, TR, VP, MK and AV 
+were part GSK, RTech, RDDT, QE&L, Data Engineering, Data Streams 
+and Operations, Meyerhofstrasse 1, 69117 Heidelberg, Germany. CF, TR 
+and VP are also members of the Faculty of Engineering Sciences - 
+Universität Heidelberg, Im Neuenheimer Feld 364, 69120 Heidelberg, 
+Germany. MK and SL are part of the Faculty of Science - Univer­
+sität Bern, Freiestrasse 3, 3012 Bern, Switzerland. SS is member of 
+Gosnell School of Life Sciences, Rochester Institute of Technology, 85 
+Lomb Memorial Drive, Rochester, NY 14623, USA. Emails: cf : christ­
+ian@fufezan.net, tr: tristan.t.ranff@gsk.com, VP: valentin.petzold@web.de, 
+MK: manuel.koesters@dkfz-heidelberg.de, AV: christian.x.fufezan@gsk.com, 
+SL: sebastian.leidel@unibe.ch, SS: stefan.schulze@rit.edu This work was 
+supported by a grant by the Swiss National Science Foundation [grant ID 
+219536 to SAL].
+I. Landscape and Requirements for File-Based 
+Data Engineering
+A. Large-scale data processing
+Over the past decade, data production across many fields 
+has surged. System-wide biological assays (genomics, tran­
+scriptomics, proteomics, metabolomics), satellite observations 
+of Earth and space, fine-grained industrial telemetry, and the 
+expanding use of social media, internet of things and artificial 
+intelligence all contribute to annual volumes that often reach 
+the peta- to exabyte range [1], [2], [3], [4], [5], [6], [7], 
+[8]. This growth carries proportional increases in compute 
+time, energy use, and operating expense [9], [10]. As cloud 
+bills shift from minor to major budget lines, universities and 
+companies are under pressure to optimize data operations 
+while addressing environmental impacts [11], [12].
+High-content research intensifies these pressures. Omics 
+datasets and similar resources are repeatedly reanalyzed across 
+projects and contexts [13], [14], [15]. The same data may be 
+run through different pipelines for domain science, machine-
+learning development, regulatory reporting, or business intel­
+ligence [16], [17]. Without coordinated optimization, these 
+reruns compound and waste resources [18].
+In response, the FAIR principles [19] and comprehensive 
+provenance have become operational requirements rather than 
+optional ideals. Standardized metadata and complete lineage 
+enable “smart rerun” logic that detects when a computation 
+would reproduce an existing result and safely skips or reuses 
+work (see Fig.  1). Embedding provenance into processing 
+frameworks and applying execution-time optimization pre­
+serves analytical flexibility while curbing costs at scale [20].
+B. Standardized Data I/O
+Efficient data I/O makes or breaks a pipeline. As volumes 
+keep climbing [21], reliability, consistency, and scalability in 
+I/O are non-negotiable [22]. Standards can help with this by 
+
+
+employing common formats and serialization [23], transfer 
+protocols [24], and clear API specs [25]. Using Parquet for 
+storage [26], REST or GraphQL for web exchange [27], 
+and agent protocols like MCP [28] or A2A for agentic-AI 
+exchange [29] reduces friction across platforms.
+Secret management secures the credentials that are required 
+to move data. Services such as Google Cloud Secret Manager 
+[30] and Azure Key Vault [31] abstract storage and delivery of 
+keys and tokens. Good practice means short-lived generation, 
+least-privilege access, thorough audit logs, and environment-
+scoped permissions. Standardizing and automating this flow 
+keeps security tight without slowing developers.
+Metadata systems handle how context is created, ingested, 
+exchanged, and retrieved. In distributed architectures, solid 
+metadata is essential for transparency, efficient operations, and 
+compliance [32]. Useful patterns include automated ingestion, 
+treating metadata as infrastructure-as-code, and wiring context 
+into developer tools and catalogs e.g., via Terraform [33] or 
+Collibra [34]. Make metadata a first-class part of the archi­
+tecture to improve discovery and governance.
+Telemetry and observability rely on consistent collection 
+and analysis of logs, metrics, traces, and events. In complex 
+systems, that foundation enables performance monitoring and 
+incident response [35]. As teams adopt DevOps [36], [37], 
+[38] and SRE practices [39], [40], standardized telemetry 
+becomes a baseline for resilient, transparent data pipelines 
+and infrastructure [41].
+Implementing these pieces across clouds and orchestrators 
+often invites custom glue-and-lock-in [42]. The way out is 
+standardization and abstraction. Platform-agnostic interfaces 
+and open standards preserve portability, keep operations 
+consistent through change, and protect hard-won operational 
+knowledge. The result is freedom to choose technology for 
+business impact, not just compatibility or migration cost [43].
+C. Processing Frameworks and Infrastructure
+Tooling moves fast. New processing frameworks [44], [45], 
+[46], [47], storage systems [48], [49], and orchestrators [50] 
+are developed constantly. Hard-coding pipelines to a specific 
+stack is shortsighted. It is better to design around capabilities 
+and add a thin abstraction so components can be swapped 
+without disturbing the flow [51]. This keeps data pipelines 
+and the infrastructure up-to-date without complex rebuilds.
+This pays off when evaluating novel processing methods. 
+The ability to introduce a new processing node into an existing 
+pipeline, replace outdated nodes, and keep the rest of the data 
+workflow graph intact [52], [53] adds significant value with 
+little overhead. With smart rerun logic, results from competing 
+approaches can be compared on the same inputs without 
+requiring parallel pipelines, or duplicated effort allowing for 
+data-driven adoption decisions and a lower associated risk 
+[54].
+a)
+NGS source data
+FASTQ
+Reference genome
+FASTA
+Genomic features
+GTF
+Build genome 
+index
+Quality Control
+Adapter Trimming
+Quality Control
+Sorting & 
+Deduplication
+Alignment
+b)
+NGS source data
+FASTQ
+Reference genome
+FASTA
+Genomic features
+GTF
+Build genome 
+index
+Quality Control
+Adapter Trimming
+Alignment
+Quality Control
+Sorting & 
+Deduplication
+c)
+A
+B
+C
+A
+B
+C
+D
+A
+B
+E
+F
+Tool V
+Tool W
+Tool V
+Tool W
+Tool V
+Tool X
+Tool X
+Tool W
+Fig. 1. Examples of smart rerun logic. (a) A typical NGS pipeline runs 
+quality control and adapter trimming, indexes the reference genome, aligns 
+reads, sorts and marks duplicates, then performs final QC. (b) When repro­
+cessing with different alignment parameters, steps upstream of alignment 
+(QC/trimming, indexing) are reused and skipped. Only alignment and down­
+stream steps are rerun (grey indicates skipped). (c) Generalized cases across 
+tools and pipelines: top: an initial run from Dataset A produces B (tool V) 
+and C (tool W). Middle: extending the analysis to create D (tool X) runs 
+only X, while V and W are skipped. Bottom: a forked pipeline still reuses 
+V (skipped) but extends to X then W, so those two are executed to produce 
+E and F.
+Flexibility also smooths the development path to production 
+environments. Engineers can prototype locally on representa­
+tive samples, then run the same code unmodified in the cloud 
+
+
+on full datasets [54], [55]. A good abstraction layer guar­
+antees that parity. Smart deployment mechanisms can then 
+efficiently provision only the necessary resources, whether for 
+individual processing steps, complete pipelines, or supporting 
+infrastructure [50]. This streamlining of development not only 
+accelerates innovation cycles but also improves quality by 
+enabling thorough testing under controlled conditions before 
+production deployment, creating an agile data engineering 
+practice that can respond rapidly to changing business require­
+ments while maintaining operational excellence [56], [57].
+D. Cloud-Native Design Principles
+Cloud-native data engineering gives teams the elasticity 
+and resilience to handle spiky workloads while keeping costs 
+in check [58], [59]. As more decisions hinge on real-time 
+or near-real-time signals [58], scaling up or down without 
+interruption is a business requirement, not a luxury.
+The fragmentation of the modern data ecosystem further ne­
+cessitates cloud-native approaches. Today’s data engineering 
+teams must integrate with dozens of specialized tools and ser­
+vices often spanning multiple cloud providers and on-premises 
+environments [60], [61], [62]. Cloud-native architectures, with 
+their emphasis on containerization and microservices, allow 
+organizations to create consistent data workflows that function 
+identically regardless of where deployed. This infrastructure 
+agnosticism is becoming increasingly valuable as regulatory 
+requirements around data sovereignty and privacy compel 
+organizations to maintain flexible deployment options across 
+geographical boundaries and technological environments [63], 
+[64].
+Technology changes fast, and cloud-native design allows 
+for the adoption of new frameworks without tearing up 
+what is already working, offering competitive advantages to 
+early adopters [65]. Decoupled services can be upgraded or 
+swapped incrementally, lowering risk and cost [66]. As AI/
+ML moves to the center of data workflows, those services can 
+expose resources via Model Context Protocol (MCP) servers 
+as tools to agents and, by extension, to large language models 
+[28].
+Organizations investing in cloud-native data engineering 
+today are not just solving current challenges but building the 
+foundation for a future where data processing becomes in­
+creasingly decentralized, automated, and embedded through­
+out the business value chain.
+II. The urgap Framework
+Here we present urgap, a comprehensive framework that 
+we have developed to address the challenges in the modern 
+file-based data engineering landscape. Urgap standardizes 
+data identifiers, data and secret I/O handling, smart rerun 
+logic, data lineage and provenance. It supports any stack and 
+favors cloud-native patterns. The payoff is consistent opera­
+tions across diverse environments and faster evaluation and 
+adoption of new tech.
+A. File Identity
+In file-centric pipelines, identity serves as the anchor and is 
+indispensable in cloud-native systems. To make it simple and 
+portable, we introduce the urgap.UFile and its associated 
+urgap canonical file signature (ucfs), inspired by ISBNs for 
+books. Just as the same title can live in many bookstores 
+yet keep one identifier, ucfs lets identical data objects exist 
+across storage backends and clouds while preserving identity. 
+A ucfs combines the object name and a content hash, e.g. 
+<object_name>@<md5>.
+urgap.UFile uses standard URIs [67], [68] and assigns 
+the object name to the fragment:
+<schema>://<location>#<object_name>
+The checksum is provided as a URI query parameter or as 
+metadata tags. The hash algorithms are pluggable, e.g., MD5 
+or blake2. By separating where an object lives from what 
+it is, urgap makes file identity location-agnostic enabling 
+seamless retrieval and equality checks across clouds, simpli­
+fies migration, and lays the groundwork for a data cataloging, 
+file mesh and discovery layer that exceeds traditional storage 
+boundaries.
+B. Data Provenance as Code
+a)
+Urgap
+Processing step
+input files:
+ucfs1
+ucfs2
+ucfs3
+output files
+parameters:
+-e = 12
+-cpu = 14
+processing_step_1_2_0_w1_eb42...635c/dee6....9044_1_of_1.flow_cytometry.fcs
+{
+b)
+Urgap
+Processing step
+input files:
+ucfs1
+ucfs2
+ucfs3
+output files
+output files
+parameters:
+-e = 12
+-cpu = 14
+parameters:
+-e = 200
+-cpu = 14
+processing_step_1_2_0_w1_fe32...322d/dee6....9044_1_of_1.flow_cytometry.fcs
+{
+processing_step_1_2_0_w1_eb42...635c/dee6....9044_1_of_1.flow_cytometry.fcs
+Fig. 2. Provenance as Code (PaC). a) Three elements feed the PaC hash for 
+an output: i) the input files’ urgap canonical file signatures (ucfs, green), ii) 
+the resource identifier (red), and iii) only those parameters that affect results 
+(e.g., not thread counts, purple). b) Changing a result-affecting parameter 
+yields a different parameter digest and thus a different PaC hash.
+Provenance, lineage, and reproducibility sit at the core of 
+modern workflows. We adopt Provenance as Code (PaC), a 
+paradigm where lineage is embedded directly in the process­
+ing architecture rather than bolted on afterward.
+Unlike traditional systems that record provenance through 
+separate system stores [69], [70], [71], PaC encodes key lin­
+eage into the output filename. In urgap, users and pipelines do 
+not choose output names. Each name is a deterministic digest 
+of the processing parameters that affect results, the algorithm 
+and its version, and the input file signatures (the list of ucfs, 
+see below and Fig. 2). The result is an immutable PaC hash 
+
+
+that supports global smart rerun and reproducibility. Files in 
+different locations are treated as the same asset if their ucfs 
+match, enabling identity-based reuse across environments.
+The deterministic nature of PaC hashes extends naturally 
+into the publication workflow. By embedding a PaC hash in 
+a figure caption or supplementary material, authors create an 
+auditable, citable link between a specific plot and the exact 
+inputs, parameters, and algorithm versions that produced it. 
+This anchors published results to a verifiable computational 
+state, reinforcing FAIR principles and enabling independent 
+replication or downstream reuse by the wider community.
+Furthermore, the PaC design plays well with explicit 
+pipeline specs, reproducible forks, and a data-mesh style 
+where files are referenced by signature and resolved to physi­
+cal locations through a decentralized, optionally customizable 
+resolver.
+Forking from an existing pipeline or defining one without 
+knowing what outputs already exist, urgap will skip steps 
+whose outputs are already present. The encoded provenance 
+inherently supports the FAIR principles (Findable, Accessi­
+ble, Interoperable, Reusable), as every asset carries its own 
+lineage, making it self-describing and easier to govern without 
+extra workload. Additionally, urgap tracks the lineage tree in 
+ufile tags.
+Since the PaC hash cannot directly be mapped back to 
+execution details, additional run metadata has to be recorded 
+elsewhere if required. Such a metadata storage capability 
+is also implemented in urgap as urgap.umeta and is 
+populated automatically during and after execution, tracking 
+e.g. execution times and user-defined metrics. For end-to-end 
+visibility, urgap also exports traces using the OpenTelemetry 
+standard.
+C. Standardized Service Interfaces
+Standardized interfaces create an abstraction layer that 
+shields applications from the underlying implementation de­
+tails, enabling seamless switching between providers and 
+technologies as needs evolve. Without standardization, teams 
+burn time writing bespoke connectors and maintaining inte­
+gration glue code [72]. Clear, shared interfaces cut technical 
+debt and free engineers to ship actual value instead of 
+rebuilding the same integrations [73].
+By separating the interface from its implementation, we 
+have created a system where adding new back-ends for storage, 
+secrets, metadata, and telemetry requires only implementing 
+the standardized contract without modifying existing applica­
+tion code and those back-ends can then be addressed using 
+standard URIs. The result is a platform that stays maintain­
+able and adaptable as requirements and technologies change, 
+without large-scale rewrites.
+D. Portability Across Providers and Orchestrators
+The urgap.unode class is the heart of our processing 
+abstraction. It turns standalone tools into standardized nodes 
+and those into containerized microservices. By encapsulating 
+tools with an urgap unode, developers can rely on robust 
+and established data I/O, secret handling, metadata plumbing 
+and thus they can focus on the data engineering logic. Since 
+development starts with a containerized tool, a lightweight 
+urgap.unode wrapper in addition to the urgap runtime 
+converts any container with a tool into a standardized mi­
+croservice that can be used in the same standardized way 
+as all tools and across ecosystems. The result is a set of 
+encapsulated units with consistent interfaces, easy to deploy, 
+orchestrate, and monitor in any environment.
+Standardizing common pipeline patterns then makes work­
+flow authoring straightforward. To construct a pipeline nodes 
+are wired together with urgap URIs that flow from one step 
+to the next.
+For example, a minimal pure-Python sketch:
+1
+import urgap
+2
+3
+ufiles = ["azure://dso.gsk.com/demo#data.csv"]
+4
+urun_dict = urgap.URunDict(
+5
+    parameters={
+6
+        "FilterTabularToCSV:1.0.0": {
+7
+            "-q": "`spectrum_id` > 3000",
+8
+        },
+9
+    },
+10
+    unode_parameters={
+11
+        "remote_url": "http://t2.eastus2.azmk8s.io",
+12
+    },
+13
+)
+14
+15
+ft_node = urgap.init_unode("FilterTabularToCSV:1.0.0")
+16
+fltrd_csv = ft_node.run(urun_dict=urun_dict, 
+ufiles=ufiles)
+17
+# unode.run returns list of URIs
+18
+ct_node = urgap.init_unode("CompressToTar:1.0.0")
+19
+result_tar = ct_node.run(urun_dict=urun_dict, 
+ufiles=fltrd_csv)
+Workflow description
+The process begins by initializing a list of ufiles with 
+a URI string (line 1).
+A URunDict is then created (lines 2-13) containing two 
+main configuration sections:
+•
+Tool parameters (lines 5-9) — includes the 
+remote_url parameter that specifies where the 
+processing tool can be accessed
+•
+General unode configuration (lines 10-12)
+The workflow proceeds through two processing stages:
+1) Filter Stage (lines 15-17)
+•
+The FilterTabularToCSV:1.0.0 unode is initialized
+•
+It runs with the input files and urun dict as 
+parameters
+•
+Returns a new list of URIs
+2) Compression Stage (lines 18-19)
+•
+The CompressToTar:1.0.0 unode is initialized
+•
+The filtered URIs from the previous stage are passed 
+in as input
+•
+Produces the final compressed output
+III. Applications and Case Studies
+A. Optimized Reanalysis of ‘Omics Datasets
+The Archaeal Proteome Project (ArcPP) is focused on the 
+reanalysis of publicly available proteomics datasets for archaea 
+[74]. It spans 8 species, dozens of datasets, and approximately 
+10 TB of data. Even on the medium scale of this project, the 
+benefits of urgap have been significant and can be transferred 
+to much larger projects such as the Human Proteome Project 
+[75], MassIVE [76] or the PeptideAtlas [77].
+Within the ArcPP, datasets are regularly reprocessed, e.g. 
+to perform searches against a new version of a species’ 
+reference proteome or ribosome profiling data, or to identify 
+
+
+and quantify post-translational modifications (PTMs) [74], 
+[78], [79]. With existing tools, these tasks would require 
+extensive manual labor (e.g. re-executing workflows in GUI-
+based tools), data duplication (creating new folders for each 
+new analysis to avoid overwriting or confusion of results), and 
+duplication of processing steps (converting initial raw files to 
+mzML and mgf files again). Due to urgap’s programmatic 
+interface and unique ucfs, reanalyses can be performed with 
+a change of a single line of code/parameter, avoiding any data 
+duplication, and automatically detecting and executing only 
+steps that have not been previously run. The consistent execu­
+tion of complete workflows, from raw files to final results, 
+across all datasets, also ensures the comparability of results 
+between datasets, avoiding scenarios where different datasets 
+were processed with different versions of the reference pro­
+teome, or different PTMs. This way, new datasets can be 
+seamlessly integrated into existing workflows, only requiring 
+the addition of dataset-specific parameters, for which the field 
+is currently adapting standardized metadata file formats [80]. 
+Similarly, urgap facilitates the straightforward integration of 
+new search or quantification engines into existing workflows. 
+Once an engine is implemented in urgap (see below), using it 
+for data reanalyses again requires only the change of a single 
+line of code.
+B. Streamlining Workflow Design
+Patient cohort analysis enables clinicians and researchers 
+to identify population patterns, develop targeted interventions, 
+understand disease mechanisms, and advance personalized 
+medicine [81], [82]. However, initiatives like the European 
+‘1+ Million Genomes’ [83] now routinely involve datasets 
+spanning hundreds of thousands of patients, creating substan­
+tial computational demands [84], [85], [86], [87].
+Current biomedical research suffers from siloed data 
+processing across research groups [88], [89]. Multiple labo­
+ratories analyze overlapping patient subsets using similar 
+methods with minimal coordination. This fragmentation 
+causes extensive redundancy-identical computationally inten­
+sive operations like reference genome indexing, sequence 
+alignment, and variant calling are repeatedly performed. The 
+duplication wastes computational resources, increases envi­
+ronmental impact through unnecessary energy consumption, 
+and extends research timelines. It also reduces comparability 
+between results due to workflow differences.
+Urgap addresses these challenges through ucfs’ and Prove­
+nance as Code (PaC), which transforms how intermediate 
+research outputs are identified and reused. By embedding data 
+lineage into file signatures through ucfs definitions, urgap 
+automatically detects previously computed results regardless 
+of origin. Each analysis contributes to a growing pool of 
+reusable intermediate outputs that can be shared between 
+groups. For genomic workflows, resource-intensive operations 
+like alignment and variant calling need only be performed 
+once per sample, with results becoming instantly available 
+to all researchers using urgap in their preferred orchestration 
+tools and scaling platforms.
+This approach accelerates discovery by reducing prototyp­
+ing timelines and promotes FAIR principles [19]. Urgap’s 
+smart rerun logic and standardized interfaces enable seamless 
+experimentation when researchers substitute pipeline compo­
+nents without redundant computation. The framework scales 
+efficiently with growing cohort complexity while reducing 
+environmental impact through systematic reuse of analytical 
+products.
+C. Migration Across Technology Platforms
+Migration or evaluation of novel tech stacks is particularly 
+valuable in scientific research where processing techniques 
+evolve rapidly and experimental validation across multiple 
+methods is essential for scientific rigor [90]. Beyond techno­
+logical agility, urgap’s cloud provider-agnosticism addresses 
+the complex regulatory landscape governing sensitive bio­
+medical data. Research consortia frequently operate across 
+jurisdictional boundaries with divergent data protection frame­
+works, such as GDPR [91] in Europe versus HIPAA [92] 
+in the United States, requiring the flexibility to migrate 
+workloads between cloud environments based on legal re­
+quirements rather than technical constraints. By decoupling 
+processing logic from infrastructure dependencies, urgap en­
+ables organizations to maintain consistent operations while 
+adapting deployment strategies to satisfy region-specific reg­
+ulations. This capability extends to data source integration 
+as well, allowing researchers to combine information from 
+heterogeneous archives and clinical systems, a fundamental re­
+quirement for translational research that bridges basic science 
+and clinical applications. As research increasingly requires 
+integration of diverse data types across organizational bound­
+aries, urgap’s standardized interfaces and provenance tracking 
+create a foundation where analyses can move seamlessly be­
+tween environments while maintaining regulatory compliance 
+and scientific reproducibility, ultimately accelerating discov­
+ery by removing technological barriers to collaboration.
+D. Integration with Agentic AI
+In light of the recent surge in interest surrounding agentic 
+AI [93], [94], we evaluated the readiness of our urgap pro­
+cessing nodes for this new paradigm. The prominent method 
+for exposing tools to agentic AI is through Model Context 
+Protocol (MCP) servers, first introduced by Anthropic [28]. 
+An MCP server provides tools, resources, and prompts that 
+integrate into a Large Language Model’s (LLM) reasoning 
+process. When a user makes a query, the system first retrieves 
+the available tools and their usage instructions from the 
+MCP server, injecting this information into the LLM’s system 
+prompt. This allows the LLM’s proposed plan to invoke MCP 
+tools and incorporate their results into its reasoning.
+Because urgap’s encapsulated tools are already exposed 
+as micro-services, adapting them into MCP servers required 
+minimal effort. This capability is now an integral part of 
+urgap, enabling powerful, multi-agent setups. Like in the cases 
+of exchanging the orchestration layer, the new system, here 
+the LLM invoked by an agent using the MCP server, did not 
+require any explanation on how to retrieve secrets or interact 
+with the data. The complete process could be reduced to 
+passing URI strings and parameters as json files. As a result, 
+a user can now construct a data pipeline with a single prompt, 
+
+
+such as: “Filter CSV files from a specific GCP bucket using a 
+pandas query and upload the results to an Azure blob” or “In 
+my GCP project X and bucket Y I have a series of proteomics 
+DDA samples in raw format, please convert those into mzml 
+using parameter x: y and run MSFragger 3.0 as quick search 
+against it. Show me the top 10 Proteins found”. This case 
+study demonstrates again how urgap’s architecture facilitates 
+the rapid evaluation and integration of novel technologies.
+IV. Extending urgap
+A. Rapid Tool Integration
+Frameworks live or die by low adoption friction. In urgap, 
+that’s the role of the unode, a thin layer that bridges a 
+resource and the framework. A unode adapts inputs, outputs 
+and assembles the tool’s command line, removing the need to 
+write glue code. To add a new tool to the urgap framework 
+only the installation of urgap into an existing container and 
+exposing it as an urgap microservice by setting the entrypoint 
+to uctl upi_serve --nodes NewTool:latest is 
+required.
+V. Future Directions
+A centralized registry of object ucfs can underpin a 
+discovery mesh, removing the need to know where data 
+lives. Integrity and lineage remain verifiable while the system 
+automatically picks an appropriate storage location. If a UFile 
+is created without a location, the runtime treats it as a query 
+to the mesh and resolves the optimal backend without user 
+input.
+VI. Conclusions
+Urgap delivers true cloud-provider-agnosticism without giv­
+ing up performance. By packaging processing as containerized 
+microservices and applying Provenance as Code (PaC), the 
+underlying cloud and orchestrator become interchangeable and 
+data becomes auditable. Whether deployed on AWS, Azure, 
+Google Cloud, or a private cluster and whether orchestrated 
+with Dataflow, Nextflow, Airflow, or others the same units 
+behave the same way. Data I/O is handled by urgap.UFile 
+objects identified by their ucfs rather than platform paths, 
+while secrets and metadata are accessed through provider-
+neutral interfaces. This design avoids provider lock-in and 
+keeps speed since urgap adapts access patterns to the deploy­
+ment while preserving a consistent developer experience.
+The microservice design opens up flexible scaling and 
+scheduling. Nodes can be driven by Kubernetes, Apache Air­
+flow, AWS Step Functions, Prefect, or any container-capable 
+scheduler, and due to the use of PaC, produce identical 
+outputs across environments and anchors data to a verifiable 
+processing step.
+Horizontal scale becomes trivial as each step is stateless and 
+independently deployable, communicating via well-defined 
+URIs that initialize urgap.UFile objects. That also enables 
+burst strategies where users can scale to cloud for peak 
+demands, while keeping steady states on private infrastructure. 
+By cleanly separating processing logic from scaling and or­
+chestration, urgap provides a future-proof foundation that can 
+evolve with new infrastructure without redesigning pipelines.
+A. Acknowledgements
+We would like to thank all urgap and ursgal contributors. 
+This manuscript was written with the assistance of claude.ai, 
+typst and ChatGPT.
+B. Resources
+Source code: https://github.com/urgap/urgap
+pypi: https://pypi.org/project/urgap/
+slack: https://urgap.slack.com
+documentation: https://urgap.github.io/urgap/
+References
+[1]
+E. W. Sayers et al., “Database resources of the national center for 
+biotechnology information,” Nucleic Acids Research, vol. 50, no. D1, 
+pp. D20–D26, Jan. 2022, doi: 10.1093/nar/gkab1112.
+[2]
+Z. D. Stephens et al., “Big Data: Astronomical or Genomical?,” 
+PLOS Biology, vol. 13, no. 7, p. e1002195, July 2015, doi: 10.1371/
+journal.pbio.1002195.
+[3]
+“Genomic Data Science Fact Sheet.” Accessed: July 01, 2025. [On­
+line]. Available: https://www.genome.gov/about-genomics/fact-sheets/
+Genomic-Data-Science
+[4]
+“The exponential growth of research data - 2023 - Wiley Analytical 
+Science.” Accessed: July 01, 2025. [Online]. Available: https://analytica
+lscience.wiley.com/content/article-do/exponential-growth-research-data
+[5]
+J. Wang, W. Zhang, Y. Shi, S. Duan, and J. Liu, “Industrial Big Data 
+Analytics: Challenges, Methodologies, and Applications.” Accessed: 
+July 01, 2025. [Online]. Available: http://arxiv.org/abs/1807.01016
+[6]
+J. Sadowski, “When data is capital: Datafication, accumulation, and 
+extraction,” Big Data & Society, vol. 6, no. 1, p. 2053951718820549, 
+Jan. 2019, doi: 10.1177/2053951718820549.
+[7]
+I. Zafar, A. Unar, N. U. Khan, A. Abalkhail, and A. Jamal, 
+“Molecular biology in the exabyte era: Taming the data deluge for 
+biological revelation and clinical transformation,” Computational Biol­
+ogy and Chemistry, vol. 119, p. 108535, June 2025, doi: 10.1016/
+j.compbiolchem.2025.108535.
+[8]
+Y. Perez-Riverol et al., “The PRIDE database at 20 years: 2025 update,” 
+Nucleic Acids Research, vol. 53, no. D1, pp. D543–D553, 2024, doi: 
+10.1093/nar/gkae1011.
+[9]
+B. Berger and Y. W. Yu, “Navigating bottlenecks and trade-offs in 
+genomic data analysis,” Nature Reviews Genetics, vol. 24, no. 4, pp. 
+235–250, Apr. 2023, doi: 10.1038/s41576-022-00551-z.
+[10] H. Kashyap, H. A. Ahmed, N. Hoque, S. Roy, and D. K. Bhattacharyya, 
+“Big data analytics in bioinformatics: architectures, techniques, tools 
+and issues,” Network Modeling Analysis in Health Informatics and 
+Bioinformatics, vol. 5, no. 1, p. 28, Sept. 2016, doi: 10.1007/
+s13721-016-0135-4.
+[11] C. J. Corbett, “How Sustainable Is Big Data?,” Production and Opera­
+tions Management, vol. 27, no. 9, pp. 1685–1695, 2018, doi: 10.1111/
+poms.12837.
+[12] L. Lannelongue et al., “GREENER principles for environmentally 
+sustainable computational science,” Nature Computational Science, vol. 
+3, no. 6, pp. 514–521, June 2023, doi: 10.1038/s43588-023-00461-y.
+[13] S. Sarker, M. S. Arefin, M. Kowsher, T. Bhuiyan, P. K. Dhar, and 
+O.-J. Kwon, “A Comprehensive Review on Big Data for Industries: 
+Challenges and Opportunities,” IEEE Access, vol. 11, no. , pp. 744–
+769, 2023, doi: 10.1109/ACCESS.2022.3232526.
+[14] M. Kang, E. Ko, and T. B. Mersha, “A roadmap for multi-omics data 
+integration using deep learning,” Briefings in Bioinformatics, vol. 23, 
+no. 1, p. bbab454, 2022.
+[15] M. H. Shahrajabian and W. Sun, “Survey on Multi-omics, and Multi-
+omics Data Analysis, Integration and Application,” Current Pharma­
+ceutical Analysis, vol. 19, no. 4, pp. 267–281, 2023, doi: https://doi.
+org/10.2174/1573412919666230406100948.
+
+
+[16] C. Sugden, K. Zhao, and M.-C. Wu, “Data Platform for Machine 
+Learning,” in 2019 International Conference on Management of Data 
+(SIGMOD '19), Amsterdam, Netherlands: ACM,  2019, pp. 1–14. doi: 
+10.1145/3299869.3314050.
+[17] CERN Computing Department, “AI at CERN: Machine Learning Meets 
+Big Data Analytics,” CERN Technology Reports, 2024.
+[18] F. Dařena and F. Gotter, “Technological Development and Its Effect on 
+IT Operations Cost and Environmental Impact,” International Journal 
+of Sustainable Engineering, vol. 14, no. 3, pp. 190–201, 2021, doi: 
+10.1080/19397038.2020.1862342.
+[19] M. D. Wilkinson et al., “The FAIR Guiding Principles for Scientific 
+Data Management and Stewardship,” Sci Data, vol. 3, no. 1, p. 160018, 
+Mar. 2016, doi: 10.1038/sdata.2016.18.
+[20] R. Verma, P. Shrivastava, and N. MERLA, “Tracing the Path: Data 
+Lineage and Its Impact on Data Governance,” International Journal of 
+Global Innovations and Solutions (IJGIS), Aug. 2024.
+[21] S. Sakr, A. Liu, D. M. Batista, and M. Alomari, “A Survey of Large 
+Scale Data Management Approaches in Cloud Environments,” IEEE 
+Communications Surveys & Tutorials, vol. 13, no. 3, pp. 311–336, 2011, 
+doi: 10.1109/SURV.2011.032211.00087.
+[22] T. R. Rao, P. Mitra, R. Bhatt, and A. Goswami, “The Big Data 
+System, Components, Tools, and Technologies: A Survey,” Knowledge 
+and Information Systems, vol. 60, no. 3, pp. 1165–1245, 2019, [Online]. 
+Available: https://doi.org/10.1007/s10115-018-1248-0
+[23] R. Johansson, “Data Input and Output,” in Numerical Python: Scien­
+tific Computing and Data Science Applications with Numpy, SciPy 
+and Matplotlib, Berkeley, CA: Apress, 2024, pp. 429–457. doi: 
+10.1007/979-8-8688-0413-7_18.
+[24] Sirvinskas, Raimondas, Bhat, Preeti, Newman, Harvey, Iordache, 
+Caătălin, and Balcas, Justas, “Scientific Community Transfer Protocols, 
+Tools, and Their Performance Based on Network Capabilities,” EPJ Web 
+of Conf., vol. 295, p. 4036, 2024, doi: 10.1051/epjconf/202429504036.
+[25] S. Jiang, A. Armaly, C. McMillan, Q. Zhi, and R. Metoyer, “Docio: 
+Documenting API Input/Output Examples,” in 2017 IEEE/ACM 25th 
+International Conference on Program Comprehension (ICPC),  2017, 
+pp. 364–367. doi: 10.1109/ICPC.2017.13.
+[26] X. Zeng, Y. Hui, J. Shen, A. Pavlo, W. McKinney, and H. 
+Zhang, “An Empirical Evaluation of Columnar Storage Formats,” 
+Proc. VLDB Endow., vol. 17, no. 2, pp. 148–161, Oct. 2023, doi: 
+10.14778/3626292.3626298.
+[27] P. Margański and B. Pańczyk, “REST and GraphQL comparative 
+analysis,” Journal of Computer Sciences Institute, vol. 19, pp. 89–94, 
+June 2021, doi: 10.35784/jcsi.2473.
+[28] Anthropic, “Introducing the Model Context Protocol.” [Online]. Avail­
+able: https://www.anthropic.com/news/model-context-protocol
+[29] Googleblog, “Announcing the Agent2Agent Protocol (A2A).” 2025.
+[30] G. C. S. Manager, “Store API keys, passwords, certificates, and sensitive 
+data.” 2025.
+[31] A. K. Vault, “Azure Key Vault.” 2025.
+[32] Y. Kim, “A study of the roles of metadata standard and data repository 
+in science, technology, engineering and mathematics researchers' data 
+reuse,” Online Information Review, vol. 45, no. 7, pp. 1306–1321, 2021, 
+doi: 10.1108/OIR-09-2020-0431.
+[33] Hashicorp, “Automate Infrastructure on Any Cloud.” 2025.
+[34] Collibra, “The data and AI leader for you.” 2025.
+[35] A. Souza, “Observability and Monitoring,” in Tech Leader­
+ship Playbook : Building and Sustaining High-Impact Technol­
+ogy Teams, Berkeley, CA: Apress, 2024, pp. 171–191. doi: 
+10.1007/979-8-8688-0543-1_7.
+[36] G. Kim, K. Behr, and G. Spafford, The Phoenix Project: A Novel About 
+IT, DevOps, and Helping Your Business Win. IT Revolution Press, 2013.
+[37] J. Allspaw and P. Hammond, “10+ Deploys Per Day: Dev and Ops 
+Cooperation at Flickr,” in Velocity Conference,  2009.
+[38] G. Kim, J. Humble, P. Debois, and J. Willis, The DevOps Handbook: 
+How to Create World-Class Agility, Reliability, and Security in Tech­
+nology Organizations. IT Revolution Press, 2016.
+[39] B. Beyer, C. Jones, J. Petoff, and N. R. Murphy, Site Reliability Engi­
+neering: How Google Runs Production Systems. O'Reilly Media, 2016.
+[40] T. Hixson and S. Krishnan, “SRE at LinkedIn: How we scaled our SRE 
+practice,” LinkedIn Engineering Blog, May 2017.
+[41] J. Nelson, A. Lansnort, and E. Frank, “Techniques for monitoring and 
+analyzing cloud-based applications and infrastructure.,” 2025.
+[42] J. Opara-Martins, R. Sahandi, and F. Tian, “Critical Analysis of Vendor 
+Lock-in and Its Impact on Cloud Computing Migration: A Business 
+Perspective,” Journal of Cloud Computing, vol. 5, no. 1, p. 4, 2016, 
+[Online].  Available: https://doi.org/10.1186/s13677-016-0054-z
+[43] D. Patel et al., “Cloud platforms for developing generative AI 
+solutions: a scoping review of tools and services,” arXiv preprint 
+arXiv:2412.06044, 2024.
+[44] M. Khalid and M. M. Yousaf, “A Comparative Analysis of Big Data 
+Frameworks: An Adoption Perspective,” Applied Sciences, vol. 11, no. 
+22, p. 11033, Jan. 2021, doi: 10.3390/app112211033.
+[45] J. Köster and S. Rahmann, “Snakemake—a Scalable Bioinformatics 
+Workflow Engine,” Bioinformatics, vol. 28, no. 19, pp. 2520–2522, Oct. 
+2012, doi: 10.1093/bioinformatics/bts480.
+[46] P. Di Tommaso, M. Chatzou, E. W. Floden, P. P. Barja, E. Palumbo, 
+and C. Notredame, “Nextflow Enables Reproducible Computational 
+Workflows,” Nature Biotechnology, vol. 35, no. 4, pp. 316–319, Apr. 
+2017, doi: 10.1038/nbt.3820.
+[47] L. Wratten, A. Wilm, and J. Göke, “Reproducible, Scalable, and 
+Shareable Analysis Pipelines with Bioinformatics Workflow Managers,” 
+Nature Methods, vol. 18, no. 10, pp. 1161–1168, Oct. 2021, doi: 
+10.1038/s41592-021-01254-9.
+[48] S. Khan, X. Liu, S. A. Ali, and M. Alam, “Storage Solutions 
+for Big Data Systems: A Qualitative Study and Comparison,” no. 
+arXiv:1904.11498. arXiv, Apr. 2019. doi: 10.48550/arXiv.1904.11498.
+[49] M. Plazotta and M. Klettke, “Data Architectures in Cloud Environ­
+ments,” Datenbank-Spektrum, vol. 24, no. 3, pp. 243–247, Nov. 2024, 
+doi: 10.1007/s13222-024-00490-5.
+[50] M. Orzechowski, B. Balis, and K. Janecki, “Towards Cloud-Native 
+Scientific Workflow Management,” no. arXiv:2408.15445. arXiv, Aug. 
+2024. doi: 10.48550/arXiv.2408.15445.
+[51] R. Meissner and A. Thor, “Flexible Educational Software Archi­
+tecture,” no. arXiv:2104.12557. arXiv, Apr. 2021. doi: 10.48550/
+arXiv.2104.12557.
+[52] P. V. Kukhareva et al., “Evaluation in Life Cycle of Information 
+Technology (ELICIT) Framework: Supporting the Innovation Life Cycle 
+from Business Case Assessment to Summative Evaluation,” Journal of 
+biomedical informatics, vol. 127, p. 104014, Mar. 2022, doi: 10.1016/
+j.jbi.2022.104014.
+[53] M. B. Jalukuri, “Infrastructure Automation: Transforming Digital Ser­
+vice Delivery and Society,” World Journal of Advanced Research 
+and Reviews, vol. 26, no. 2, pp. 3220–3227, 2025, doi: 10.30574/
+wjarr.2025.26.2.1976.
+[54] J. Erbel, A. Trautsch, and J. Grabowski, “Simulating Live Cloud 
+Adaptations Prior to a Production Deployment Using a Models at 
+Runtime Approach:,” in Proceedings of the 11th International Confer­
+ence on Simulation and Modeling Methodologies, Technologies and 
+Applications, Online Streaming, — Select a Country —: SCITEPRESS 
+- Science and Technology Publications,  2021, pp. 335–343. doi: 
+10.5220/0010552003350343.
+[55] H. B. Patel and N. Kansara, “Cloud Computing Deployment Models: A 
+Comparative Study,” no. 3832832. Social Science Research Network, 
+Rochester, NY, Mar. 2021.
+[56] M. Alyahya, M. Aliedan, G. Agag, and Z. H. Abdelmoety, “Under­
+standing the Relationship between Big Data Analytics Capabilities 
+and Sustainable Performance: The Role of Strategic Agility and Firm 
+Creativity,” Sustainability, vol. 15, no. 9, p. 7623, Jan. 2023, doi: 
+10.3390/su15097623.
+[57] A. Fawzy, A. Tahir, M. Galster, and P. Liang, “Exploring Data 
+Management Challenges and Solutions in Agile Software Development: 
+A Literature Review and Practitioner Survey,” no. arXiv:2402.00462. 
+arXiv, Feb. 2025. doi: 10.48550/arXiv.2402.00462.
+[58] Microsoft Corporation, “Maersk: Navigating digital transformation with 
+Microsoft Azure.” 2021.
+[59] N. Tittley and A. Shiban, “Running Online Services at Riot: Part VI.” 
+2020.
+[60] DoorDash Engineering Team, “Building Scalable Real Time Event 
+Processing with Kafka and Flink,” DoorDash Engineering Blog, 2022.
+[61] M. Schwarz and A. Neverov, “Up: Portable Microservices Ready for 
+the Cloud,” Uber Engineering Blog, June 2023.
+[62] S. Zimmerman, V. Arvind, J. Lynch, and V. Chella, “Data Gateway — A 
+Platform for Growing and Protecting the Data Tier,” Netflix Technology 
+Blog, Apr. 2024.
+
+
+[63] V. Tanzu, “How Data Sovereignty and Data Privacy Affect Your Kuber­
+netes Adoption,” The New Stack, July 2023.
+[64] D. T. Engineer, “Cloud Agnosticism and Regulatory Compliance in 
+Financial Services and Fintech,” Technical Blog, Mar. 2023.
+[65] Cloud Native Computing Foundation, “Mercedes-Benz.” Accessed: 
+Jan. 23, 2025. [Online]. Available: https://www.cncf.io/case-studies/
+mercedes-benz/
+[66] M. Fowler, “Microservices: Defining the microservices architectural 
+style by describing their nine common characteristics.” Accessed: 
+Jan. 23, 2025. [Online]. Available: https://martinfowler.com/articles/
+microservices.html
+[67] T. Berners-Lee, “Universal Resource Identifiers in WWW: A Unifying 
+Syntax for the Expression of Names and Addresses of Objects on the 
+Network as used in the World-Wide Web,” RFC 1630, June 1994.
+[68] T. Berners-Lee, R. T. Fielding, and L. Masinter, “Uniform Resource 
+Identifier (URI): Generic Syntax,” RFC 3986, Jan. 2005. doi: 10.17487/
+RFC3986.
+[69] P. Buneman, S. Khanna, and W.-C. Tan, “Provenance in databases,” 
+ACM SIGMOD Record, vol. 30, no. 4, pp. 316–330, 2001.
+[70] Y. L. Simmhan, B. Plale, and D. Gannon, “A survey of data provenance 
+in e-science,” ACM Sigmod Record, vol. 34, no. 3, pp. 31–36, 2005.
+[71] J. Cheney, L. Chiticariu, and W.-C. Tan, “Provenance in databases: 
+Why, how, and where,” Foundations and Trends in Databases, vol. 1, 
+no. 4, pp. 379–474, 2009.
+[72] J. Luttmer, D. Ehring, R. Pluhnau, C. Kocks, and A. Nagarajah, SMART 
+Standards: Modularization Approach for Engineering Standards. in 
+International Design Engineering Technical Conferences and Computers 
+and Information in Engineering Conference. 2022, p. V2T02A065. doi: 
+10.1115/DETC2022-88206.
+[73] E. Zeydan and J. Mangues-Bafalluy, “Recent Advances in Data Engi­
+neering for Networking,” IEEE Access, vol. 10, no. , pp. 34449–34496, 
+2022, doi: 10.1109/ACCESS.2022.3162863.
+[74] S. Schulze et al., “The Archaeal Proteome Project advances knowledge 
+about archaeal cell biology through comprehensive proteomics,” Nature 
+Communications, vol. 11, no. 1, p. 3145, June 2020, doi: 10.1038/
+s41467-020-16784-7.
+[75] G. S. Omenn et al., “The 2024 Report on the Human Proteome 
+from the HUPO Human Proteome Project,” Journal of proteome 
+research, vol. 23, no. 12, pp. 5296–5311, Dec. 2024, doi: 10.1021/
+acs.jproteome.4c00776.
+[76] M. Choi et al., “MassIVE.quant: a community resource of quantitative 
+mass spectrometry–based proteomics datasets,” Nature Methods, vol. 
+17, no. 10, pp. 981–984, Oct. 2020, doi: 10.1038/s41592-020-0955-0.
+[77] K. J. van Wijk et al., “Detection of the Arabidopsis Proteome and 
+Its Post-translational Modifications and the Nature of the Unobserved 
+(Dark) Proteome in PeptideAtlas,” Journal of Proteome Research, vol. 
+23, no. 1, pp. 185–214, Jan. 2024, doi: 10.1021/acs.jproteome.3c00536.
+[78] S. Schulze, F. Pfeiffer, B. A. Garcia, and M. Pohlschroder, “Compre­
+hensive glycoproteomics shines new light on the complexity and extent 
+of glycosylation in archaea,” PLoS Biology, vol. 19, no. 6, p. e3001277, 
+June 2021, doi: 10.1371/journal.pbio.3001277.
+[79] L. Hadjeras et al., “Revealing the small proteome of Haloferax volcanii 
+by combining ribosome profiling and small-protein optimized mass 
+spectrometry,” microLife, vol. 4, p. uqad1, Jan. 2023, doi: 10.1093/
+femsml/uqad001.
+[80] C. Dai et al., “A proteomics sample metadata representation for multi­
+omics integration and big data analysis,” Nature Communications, vol. 
+12, no. 1, p. 5854, Oct. 2021, doi: 10.1038/s41467-021-26111-3.
+[81] D. F. Ransohoff, “Cultivating Cohort Studies for Observational Trans­
+lational Research,” Cancer Epidemiol Biomarkers Prev, vol. 22, no. 4, 
+pp. 481–484, Apr. 2013, doi: 10.1158/1055-9965.EPI-13-0140.
+[82] X. Liang et al., “Importance of Cohort and Target Trial Emulation in 
+Clinical Research,” Cell Rep Med, vol. 6, no. 4, p. 102081, Apr. 2025, 
+doi: 10.1016/j.xcrm.2025.102081.
+[83] G. Saunders et al., “Leveraging European Infrastructures to Access 1 
+Million Human Genomes by 2022,” Nat Rev Genet, vol. 20, no. 11, pp. 
+693–701, Nov. 2019, doi: 10.1038/s41576-019-0156-9.
+[84] K. Rapp et al., “Obesity and Incidence of Cancer: A Large Cohort 
+Study of over 145 000 Adults in Austria,” Br J Cancer, vol. 93, no. 9, 
+pp. 1062–1067, Oct. 2005, doi: 10.1038/sj.bjc.6602819.
+[85] M. B. Cook et al., “Our Future Health: A Unique Global Resource for 
+Discovery and Translational Research,” Nat Med, vol. 31, no. 3, pp. 
+728–730, Mar. 2025, doi: 10.1038/s41591-024-03438-0.
+[86] Y. Bao et al., “Origin, Methods, and Evolution of the Three Nurses' 
+Health Studies,” Am J Public Health, vol. 106, no. 9, pp. 1573–1581, 
+Sept. 2016, doi: 10.2105/AJPH.2016.303338.
+[87] A. Peters et al., “Framework and Baseline Examination of the German 
+National Cohort (NAKO),” Eur J Epidemiol, vol. 37, no. 10, pp. 1107–
+1124, Oct. 2022, doi: 10.1007/s10654-022-00890-5.
+[88] M. C. Halley, H. S. Smith, E. A. Ashley, A. J. Goldenberg, and H. 
+K. Tabor, “A Call for an Integrated Approach to Improve Efficiency, 
+Equity and Sustainability in Rare Disease Research in the United 
+States,” Nat Genet, vol. 54, no. 3, pp. 219–222, Mar. 2022, doi: 10.1038/
+s41588-022-01027-w.
+[89] G.-B. Chen et al., “Building and Sharing Medical Cohorts for Re­
+search,” Innovation (Camb), vol. 5, no. 3, p. 100623, Apr. 2024, doi: 
+10.1016/j.xinn.2024.100623.
+[90] J. P. A. Ioannidis, “Why Most Published Research Findings Are False,” 
+PLOS Medicine, vol. 2, no. 8, p. e124, Aug. 2005, doi: 10.1371/
+journal.pmed.0020124.
+[91] P. Voigt and A. Von Dem Bussche, The EU General Data Protection 
+Regulation (GDPR). Cham: Springer International Publishing, 2017. 
+doi: 10.1007/978-3-319-57959-7.
+[92] I. G. Cohen, R. Amarasingham, A. Shah, B. Xie, and B. Lo, “The 
+Legal and Ethical Concerns That Arise from Using Complex Predictive 
+Analytics in Health Care,” Health Aff (Millwood), vol. 33, no. 7, pp. 
+1139–1147, July 2014, doi: 10.1377/hlthaff.2014.0048.
+[93] D. B. Acharya, K. Kuppan, and B. Divya, “Agentic AI: Autonomous 
+Intelligence for Complex Goals—A Comprehensive Survey,” IEEE 
+Transactions, 2025, doi: 10.1109/ACCESS.2025.10849561.
+[94] S. Hosseini and H. Seilani, “The role of agentic AI in shaping a smart 
+future: A systematic review,” ScienceDirect, May 2025, doi: 10.1016/
+j.jnlest.2025.100268.
